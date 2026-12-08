@@ -488,10 +488,7 @@
       verschuiving20: 20    // % 1 dag vooraf of dezelfde dag
     };
 
-    const DEFAULT_SJABLONEN = [
-      { id: 'sj-dag', naam: 'Dag', start: '07:00', eind: '19:00', pauze: 0 },
-      { id: 'sj-nacht', naam: 'Nacht', start: '19:00', eind: '07:00', pauze: 0 }
-    ];
+    const DEFAULT_SJABLONEN = [];   // geen standaard-snelknoppen: je maakt ze zelf aan
 
     function defaultTarief(vanaf = BEGIN_DATUM) {
       return {
@@ -524,6 +521,7 @@
         saldoStartUren: 0,
         standaardPauze: 0,               // minuten pauze die standaard wordt afgetrokken (0 = geen)
         herinnering: { dagelijks: false, tijd: '21:00', naDienst: true },
+        loonIngesteld: false,            // nieuwe gebruiker: eerst eigen loon en contracturen invullen
         thema: 'donker',                 // 'donker' | 'licht' | 'auto'
         accent: 'blauw',                 // accentkleur van knoppen, ring en grafieken
         tekstGrootte: 'normaal',         // 'klein' | 'normaal' | 'groot'
@@ -855,6 +853,8 @@
           tijd: isValidTime(h.tijd) ? h.tijd : '21:00',
           naDienst: h.naDienst !== false
         },
+        // Bestaande gebruikers (al opgeslagen instellingen) hebben hun loon al ingesteld
+        loonIngesteld: ps.loonIngesteld === true || (ps.loonIngesteld === undefined && Object.keys(ps).length > 0),
         thema: ['donker', 'licht', 'auto'].includes(ps.thema) ? ps.thema : 'donker',
         accent: has(ACCENTEN, ps.accent) ? ps.accent : 'blauw',
         tekstGrootte: ['klein', 'normaal', 'groot'].includes(ps.tekstGrootte) ? ps.tekstGrootte : 'normaal',
@@ -1773,6 +1773,11 @@
       updateNavActiveState();
       const main = document.getElementById('main-content');
       if (!main) return;
+      if (!state.settings.loonIngesteld && activeTab !== 'instellingen') {
+        main.innerHTML = renderWelkom();
+        attachCommonEvents();
+        return;
+      }
       if (activeTab === 'overzicht') main.innerHTML = renderOverzichtTab();
       else if (activeTab === 'uren') main.innerHTML = renderUrenTab();
       else if (activeTab === 'jaar') main.innerHTML = renderJaarTab();
@@ -1802,6 +1807,20 @@
     const ICON_GEAR = '<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" /><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /></svg>';
     const ICON_CAL = '<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>';
     const ICON_TRASH = '<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>';
+
+    function renderWelkom() {
+      return `
+        <section id="welkom-kaart" class="${CARD} p-6 text-center space-y-4">
+          <svg class="w-20 h-20 mx-auto" style="color:var(--logo, #38bdf8)" aria-hidden="true"><use href="#boulbar-logo" /></svg>
+          <div class="space-y-1.5">
+            <h2 class="text-lg font-extrabold text-white">Welkom bij BOULBAR</h2>
+            <p class="text-sm text-slate-300 leading-relaxed">Vul eerst je eigen gegevens in: je <strong>uurloon</strong>, je <strong>contracturen</strong> en je <strong>reiskosten</strong>. Die staan op je loonstrook. Daarna rekent de app alles voor je uit.</p>
+          </div>
+          <button type="button" id="welkom-loon-btn" class="${BTN_PRIMARY}">Loon &amp; Toeslagen invullen</button>
+          <button type="button" id="welkom-import-btn" class="w-full ${BTN_SECONDARY}">Ik heb een back-up: terugzetten</button>
+          <p class="text-[11px] text-slate-500">De toeslagpercentages uit de cao staan al klaar; die kun je later aanpassen.</p>
+        </section>`;
+    }
 
     function renderPeriodNav({ withSettings }) {
       const start = periodStartFor(viewPeriod);
@@ -2398,11 +2417,12 @@
               ? '<p class="text-sm text-slate-300 rounded-2xl bg-slate950/60 border border-slate-800 px-3.5 py-2.5">Het begin (geldt voor alles vóór de volgende ingangsdatum)</p><input type="hidden" name="vanaf" value="2000-01-01" />'
               : `<input id="set-vanaf" type="date" name="vanaf" value="${tr.vanaf}" required class="${INPUT} px-3.5" />`}
           </div>
+          ${!state.settings.loonIngesteld ? `<div class="rounded-2xl bg-sky-500/10 border border-sky-400/30 px-3.5 py-3 text-xs text-sky-100 leading-relaxed"><strong>Vul eerst je eigen gegevens in.</strong> Je uurloon en contracturen per 4 weken staan op je loonstrook (bij "ov.uurln." en "arbeidsduur"). Geen reisvergoeding? Vul bij retourafstand 0 in.</div>` : ''}
           <div class="grid grid-cols-2 gap-3">
-            ${numField('Basis uurloon (€)', 'basisUurloon', tr.basisUurloon, '0.01')}
-            ${numField('Contracturen (4 wk)', 'contractUren', tr.contractUren, '0.5')}
-            ${numField('Reiskosten / km (€)', 'reiskostenPerKm', tr.reiskostenPerKm, '0.01')}
-            ${numField('Retourafstand (km)', 'retourKm', tr.retourKm, '0.5')}
+            ${numField('Basis uurloon (€)', 'basisUurloon', state.settings.loonIngesteld ? tr.basisUurloon : '', '0.01')}
+            ${numField('Contracturen (4 wk)', 'contractUren', state.settings.loonIngesteld ? tr.contractUren : '', '0.5')}
+            ${numField('Reiskosten / km (€)', 'reiskostenPerKm', state.settings.loonIngesteld ? tr.reiskostenPerKm : '', '0.01')}
+            ${numField('Retourafstand (km)', 'retourKm', state.settings.loonIngesteld ? tr.retourKm : '', '0.5')}
             ${numField('Overwerk vanaf (u/periode)', 'overwerkGrens', tr.overwerkGrens, '0.5')}
             ${numField('Minimum per dienst (u)', 'minimumUren', tr.minimumUren, '0.5')}
             ${numField('Vakantiegeld (%)', 'vakantiegeldPct', tr.vakantiegeldPct, '0.01')}
@@ -3651,6 +3671,8 @@
         saveState(); render(); showToast('Voorbeelddiensten geladen.', 'info');
       });
       on('.go-uren-btn', 'click', () => gotoTab('uren'));
+      on('#welkom-loon-btn', 'click', () => { settingsSection = 'tarieven'; editingTariefIdx = 0; gotoTab('instellingen'); });
+      on('#welkom-import-btn', 'click', startImport);
       on('.install-hint-close', 'click', () => {
         installHintWeg = true;
         try { localStorage.setItem('uren_install_hint_weg', '1'); } catch (e) { /* negeren */ }
@@ -3789,8 +3811,18 @@
             retourKm: n('retourKm'), overwerkGrens: n('overwerkGrens'), minimumUren: n('minimumUren'),
             vakantiegeldPct: n('vakantiegeldPct'), ziektePct: n('ziektePct'), toeslagen
           };
+          if (!state.settings.loonIngesteld && (!(nieuw.basisUurloon > 0) || !(nieuw.contractUren > 0))) {
+            showToast('Vul je uurloon en contracturen in.', 'error');
+            return;
+          }
           state.settings.tarieven = sortTarieven([...others, nieuw]);
           editingTariefIdx = state.settings.tarieven.findIndex((t) => t.vanaf === (editingTariefIdx === 0 ? BEGIN_DATUM : vanaf));
+          if (!state.settings.loonIngesteld) {
+            state.settings.loonIngesteld = true;
+            saveState(); gotoTab('overzicht');
+            showToast('Klaar! Voeg nu je diensten toe bij Uren, of koppel je rooster.', 'success');
+            return;
+          }
           saveState(); render(); showToast('Tarieven opgeslagen.', 'success');
         });
       }
