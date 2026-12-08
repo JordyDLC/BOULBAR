@@ -1923,7 +1923,7 @@
       html += renderLoonstrook(sum);
       html += `
         <section class="${CARD} space-y-3">
-          <h2 class="text-sm font-bold text-white">Agenda &amp; gegevens</h2>
+          <h2 class="text-sm font-bold text-white">Agenda &amp; Gegevens</h2>
           <p class="text-xs text-slate-400">Je gegevens staan alleen op dit apparaat. Maak af en toe een back-up.</p>
           <button type="button" id="export-pdf-btn" class="w-full py-3 px-3 rounded-2xl bg-sky-400/15 hover:bg-sky-400/25 border border-sky-400/40 text-sky-200 text-sm font-semibold transition touch-manipulation min-h-[48px] inline-flex items-center justify-center gap-2"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg><span>Periode-overzicht als PDF</span></button>
           <button type="button" id="export-ics-btn" class="w-full ${BTN_SECONDARY} inline-flex items-center justify-center gap-2">${ICON_CAL}<span>Diensten van deze periode naar agenda (.ics)</span></button>
@@ -2230,11 +2230,11 @@
      */
     function renderSettings() {
       const tabs = [
-        ['tarieven', 'Loon & toeslagen'],
+        ['tarieven', 'Loon & Toeslagen'],
         ['algemeen', 'Algemeen'],
-        ['herinnering', NATIVE ? 'Meldingen & slot' : 'Meldingen'],
+        ['herinnering', NATIVE ? 'Meldingen & Slot' : 'Meldingen'],
         ['sjablonen', 'Snelknoppen'],
-        ['weergave', 'Weergave & locaties'],
+        ['weergave', 'Weergave'],
         ['spelregels', 'Handleiding']
       ];
       let body = '';
