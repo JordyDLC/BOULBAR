@@ -42,6 +42,17 @@
       filter: invert(0.85);
       opacity: 0.9;
     }
+    /* iPhone (Safari): datum- en tijdvakken hebben daar een eigen minimale breedte en steken dan buiten het scherm */
+    input[type="date"], input[type="time"] {
+      -webkit-appearance: none; appearance: none;
+      min-width: 0; max-width: 100%; display: block;
+      min-height: 2.9rem; line-height: 1.5rem;
+    }
+    input[type="date"]::-webkit-date-and-time-value,
+    input[type="time"]::-webkit-date-and-time-value { text-align: left; min-width: 0; margin: 0; }
+    /* Vakken en knoppen in een raster mogen nooit breder worden dan hun kolom */
+    .grid > *, .grid input, .grid select { min-width: 0; }
+    input, select, textarea { max-width: 100%; }
     ::-webkit-scrollbar {
       width: 6px;
       height: 6px;
@@ -1340,7 +1351,7 @@
         `;;;;;;;Vakantiegeld opbouw (EUR);${n2(sum.vakantiegeld)}`
       ];
       const csv = '\uFEFF' + [headers.join(';'), ...rows, '', ...extra].join('\n');
-      triggerDownload(csv, `urenregistratie_beveiliging_${sum.start}.csv`, 'text/csv;charset=utf-8;');
+      triggerDownload(csv, `BOULBAR_diensten_${sum.start}.csv`, 'text/csv;charset=utf-8;');
       showToast('CSV van deze periode is geëxporteerd.', 'success');
     }
 
@@ -1547,11 +1558,11 @@
         y = 39;
         return true;
       };
-      tekst(`Diensten en registraties (${alle.length})`, M, y, { vet: true, grootte: 11 });
+      tekst(`Diensten (${alle.length})`, M, y, { vet: true, grootte: 11 });
       y += 4;
       tabelKop();
       if (!alle.length) {
-        tekst('Geen registraties in deze periode.', M + 2, y + 6, { kleur: kleur.grijs });
+        tekst('Geen diensten in deze periode.', M + 2, y + 6, { kleur: kleur.grijs });
         y += 10;
       }
       alle.forEach((x, n) => {
@@ -1873,7 +1884,7 @@
 
         <section class="${CARD} space-y-3">
           <div class="flex items-center justify-between">
-            <h2 class="text-sm font-bold text-white">${sum.pilotModus ? 'Uren boven/onder contract (pilot)' : 'Meer-, over- en minuren'}</h2>
+            <h2 class="text-sm font-bold text-white">${sum.pilotModus ? 'Boven en onder contract' : 'Meer-, over- en minuren'}</h2>
             <span class="text-xs text-slate-400">${sum.afgelopen ? 'periode afgerond' : 'periode loopt nog'}</span>
           </div>
           ${sum.pilotModus ? `
@@ -1986,7 +1997,7 @@
                   <div style="width: ${pct.toFixed(0)}%" class="h-full ${saldo > 0.005 ? 'bg-emerald-400' : 'bg-sky-400'}"></div>
                 </div>
                 <div class="flex items-center justify-between text-[11px] text-slate-400">
-                  <span>${w.diensten} registratie${w.diensten === 1 ? '' : 's'} · ${formatEuro(w.bruto)}</span>
+                  <span>${w.diensten} dienst${w.diensten === 1 ? '' : 'en'} · ${formatEuro(w.bruto)}</span>
                   <span class="${saldo >= 0 ? 'text-emerald-400' : 'text-amber-300'}">${formatSigned(saldo)}</span>
                 </div>
               </div>`;
@@ -2023,7 +2034,7 @@
       return `
         <section id="toeslag-donut" class="${CARD} space-y-3">
           <div class="flex items-center justify-between">
-            <h2 class="text-sm font-bold text-white">Waar komen je toeslagen vandaan?</h2>
+            <h2 class="text-sm font-bold text-white">Toeslagen per soort</h2>
           </div>
           <div class="flex items-center gap-4">
             <div class="relative w-32 h-32 shrink-0">
@@ -2112,8 +2123,8 @@
       return `
         <section class="${CARD} space-y-3.5">
           <div class="flex items-center justify-between">
-            <h2 class="text-sm font-bold text-white">Verdeling netto uren</h2>
-            <span class="text-xs text-slate-400">${sum.aantalDiensten} registratie${sum.aantalDiensten === 1 ? '' : 's'}</span>
+            <h2 class="text-sm font-bold text-white">Uren per tijdvak</h2>
+            <span class="text-xs text-slate-400">${sum.aantalDiensten} dienst${sum.aantalDiensten === 1 ? '' : 'en'}</span>
           </div>
           <div class="h-3 w-full rounded-full bg-slate-800 overflow-hidden flex">
             <div style="width: ${p(sum.dagUren)}%" class="bg-sky-400 h-full"></div>
@@ -2195,7 +2206,7 @@
       return `
         <form id="loonstrook-form" class="${CARD} space-y-3">
           <div>
-            <h2 class="text-sm font-bold text-white">Vergelijk met je loonstrook</h2>
+            <h2 class="text-sm font-bold text-white">Loonstrook vergelijken</h2>
             <p class="text-xs text-slate-400 mt-0.5">Vul in wat er voor deze periode is uitbetaald. Een minteken betekent: je kreeg minder dan de app berekent.</p>
           </div>
           <div class="grid grid-cols-2 gap-2.5">
@@ -2822,8 +2833,8 @@
 
         <form id="shift-form" class="rounded-3xl bg-slate900 border ${editing ? 'border-amber-400/40' : 'border-slate-800'} p-4 space-y-3.5 shadow-lg">
           <div class="flex items-center justify-between">
-            <h2 class="text-sm font-bold text-white">${editing ? 'Registratie bewerken' : 'Nieuwe registratie'}</h2>
-            ${editing ? '<button type="button" id="cancel-edit-btn" class="text-xs font-semibold text-amber-300 hover:text-amber-200 px-2 py-1">Annuleren</button>' : '<span class="text-xs text-slate-400">Nacht over middernacht kan</span>'}
+            <h2 class="text-sm font-bold text-white">${editing ? 'Dienst bewerken' : 'Nieuwe dienst'}</h2>
+            ${editing ? '<button type="button" id="cancel-edit-btn" class="text-xs font-semibold text-amber-300 hover:text-amber-200 px-2 py-1">Annuleren</button>' : '<span class="text-xs text-slate-400 text-right max-[370px]:hidden">Nacht over middernacht kan</span>'}
           </div>
 
           <div class="flex items-center gap-1.5 overflow-x-auto pb-0.5">
@@ -2903,7 +2914,7 @@
               state.settings.urenWeergave === k ? 'bg-sky-400 text-slate-950' : 'text-slate-400'
             }">${icoon(k, 'w-3.5 h-3.5')}${l}</button>`).join('')}
           </div>
-          <span class="text-xs text-slate-400 truncate">${shiftsInPeriod(viewPeriod).length} registratie${shiftsInPeriod(viewPeriod).length === 1 ? '' : 's'} in deze periode</span>
+          <span class="text-xs text-slate-400 truncate">${shiftsInPeriod(viewPeriod).length} dienst${shiftsInPeriod(viewPeriod).length === 1 ? '' : 'en'} in deze periode</span>
         </div>
         ${state.settings.urenWeergave === 'kalender' ? renderKalender(viewPeriod) : `
         <div class="flex items-center gap-1.5 overflow-x-auto pb-1">
@@ -2916,7 +2927,7 @@
           ${list.length === 0 ? `
             <div class="${CARD} p-6 text-center space-y-3">
               ${illustratie(state.shifts.length === 0 ? 'leeg' : 'zoek')}
-              <p class="text-sm font-semibold text-slate-300">Geen registraties in deze weergave</p>
+              <p class="text-sm font-semibold text-slate-300">Geen diensten in deze weergave</p>
               <p class="text-xs text-slate-400">Voeg hierboven iets toe, of kies een andere week of periode.</p>
             </div>` : list.map((s) => renderShiftCard(s, start)).join('')}
         </section>`}`}`;
@@ -2944,7 +2955,7 @@
         cellen.push(`
           <button type="button" data-dag="${iso}" class="kal-dag relative rounded-2xl border flex flex-col items-center pt-1.5 pb-1 gap-1 touch-manipulation ${
             gekozen ? 'bg-sky-400/20 border-sky-400/70' : vandaag ? 'bg-slate900 border-sky-400/40' : 'bg-slate900 border-slate-800'
-          }" aria-label="${formatDutchDate(iso)}${lijst.length ? `, ${lijst.length} registratie${lijst.length === 1 ? '' : 's'}` : ''}">
+          }" aria-label="${formatDutchDate(iso)}${lijst.length ? `, ${lijst.length} dienst${lijst.length === 1 ? '' : 'en'}` : ''}">
             ${feest ? '<span class="absolute top-1 right-1.5 w-1.5 h-1.5 rounded-full bg-amber-400"></span>' : ''}
             <span class="text-[13px] font-bold leading-none ${vandaag ? 'text-sky-300' : 'text-white'}">${Number(iso.slice(8))}</span>
             <span class="flex gap-[3px] h-[7px]">${lijst.slice(0, 3).map((x) => `<span class="kal-stip ${x.gepland ? 'gepland' : ''} ${isVerlof(x) ? 'verlof' : ''}" ${x.locatie && !isVerlof(x) ? `style="${lokStijl(x.locatie)}"` : ''}></span>`).join('')}</span>
@@ -3104,7 +3115,7 @@
         ${sums.every((x) => x.leeg) ? `
         <section class="${CARD} p-6 text-center space-y-2">
           ${illustratie('jaar')}
-          <p class="text-sm font-semibold text-slate-200">Nog geen registraties in ${year}</p>
+          <p class="text-sm font-semibold text-slate-200">Nog geen diensten in ${year}</p>
           <p class="text-xs text-slate-400">Zodra je diensten invult, zie je hier je jaar per periode.</p>
         </section>` : ''}
         <section class="${CARD} space-y-3">
@@ -3133,7 +3144,7 @@
               <button type="button" data-goto-period="${s.index}" class="goto-period-btn w-full text-left py-2.5 flex items-center justify-between gap-2 touch-manipulation">
                 <div class="min-w-0">
                   <p class="text-sm font-semibold ${s.index === cur ? 'text-sky-300' : 'text-slate-200'}">Periode ${s.info.nr || n + 1} <span class="text-xs font-normal text-slate-400">· ${formatShortDate(s.start)} – ${formatShortDate(s.end)}</span></p>
-                  <p class="text-[11px] text-slate-400">${s.leeg ? 'geen registraties' : `${formatHours(s.urenTotaal)} · <span class="${s.saldo >= 0 ? 'text-emerald-400' : 'text-amber-300'}">${formatSigned(s.saldo)}</span>${s.overuren > 0 ? ` · ${formatHours(s.overuren)} over` : ''} · <span class="text-violet-300">+${formatNum(s.vakantieOpbouw)} u vak.</span>`}${verschil !== null ? ` · loonstrook ${Math.abs(verschil) < 0.01 ? '<span class="text-emerald-400">klopt</span>' : `<span class="${verschil < 0 ? 'text-rose-300' : 'text-sky-300'}">${verschil > 0 ? '+' : '−'}${formatEuro(Math.abs(verschil))}</span>`}` : ''}</p>
+                  <p class="text-[11px] text-slate-400">${s.leeg ? 'geen diensten' : `${formatHours(s.urenTotaal)} · <span class="${s.saldo >= 0 ? 'text-emerald-400' : 'text-amber-300'}">${formatSigned(s.saldo)}</span>${s.overuren > 0 ? ` · ${formatHours(s.overuren)} over` : ''} · <span class="text-violet-300">+${formatNum(s.vakantieOpbouw)} u vak.</span>`}${verschil !== null ? ` · loonstrook ${Math.abs(verschil) < 0.01 ? '<span class="text-emerald-400">klopt</span>' : `<span class="${verschil < 0 ? 'text-rose-300' : 'text-sky-300'}">${verschil > 0 ? '+' : '−'}${formatEuro(Math.abs(verschil))}</span>`}` : ''}</p>
                 </div>
                 <span class="flex items-center gap-2 shrink-0">
                   ${verschil === null ? '' : Math.abs(verschil) < 0.01
