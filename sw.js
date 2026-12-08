@@ -1,6 +1,6 @@
 /* Service worker: maakt de web-app offline bruikbaar.
    Bij elke nieuwe versie verandert VERSIE, waardoor de nieuwe bestanden worden opgehaald. */
-const VERSIE = 'eee50e13cb5a';
+const VERSIE = '2ccef5f7cb8f';
 const CACHE = `uren-toeslagen-${VERSIE}`;
 const BESTANDEN = ["./", "app.css", "fonts.css", "fonts/inter-latin-400-normal.woff2", "fonts/inter-latin-500-normal.woff2", "fonts/inter-latin-600-normal.woff2", "fonts/inter-latin-700-normal.woff2", "fonts/inter-latin-800-normal.woff2", "icons/apple-touch-icon.png", "icons/icon-192.png", "icons/icon-512.png", "icons/icon-maskable-512.png", "index.html", "manifest.webmanifest", "pdfjs/pdf.min.js", "pdfjs/pdf.worker.min.js"];
 
