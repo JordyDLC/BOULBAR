@@ -2925,6 +2925,20 @@
         roosterBezig = false;
       }
     }
+    // Rooster-tekst (.ics) die je zelf plakt, bijv. via de iPhone-app Opdrachten
+    function verwerkRoosterTekst(tekst) {
+      if (!/BEGIN:VCALENDAR/.test(String(tekst || ''))) {
+        showToast('Op je klembord staat geen rooster. Voer eerst de opdracht uit in Opdrachten.', 'error');
+        return false;
+      }
+      const res = verwerkRooster(icsNaarRijen(parseIcs(tekst)));
+      state.settings.roosterSyncAt = Date.now();
+      saveState(); render();
+      const delen = [res.nieuw ? `${res.nieuw} nieuw` : '', res.gewijzigd ? `${res.gewijzigd} gewijzigd` : ''].filter(Boolean);
+      showToast(delen.length ? `Rooster bijgewerkt: ${delen.join(', ')}.` : 'Rooster is al up-to-date.', 'success');
+      return true;
+    }
+
     function roosterAutoSync() {
       if (state.settings.roosterLink && Date.now() - state.settings.roosterSyncAt > 10 * 60000) syncRoosterLink(true);
     }
@@ -2957,12 +2971,24 @@
               <span class="block text-[11px] text-slate-400 truncate">${escapeHtml(host)} · bijgewerkt ${wanneerTekst}</span></span>
           </div>
           ${cors ? `
-          <div class="rounded-2xl bg-amber-500/10 border border-amber-400/30 px-3 py-2.5 text-[11px] text-amber-200 leading-relaxed space-y-1.5">
-            <p><strong>Je iPhone mag deze link niet zelf ophalen</strong> (de server van je rooster staat dat niet toe voor web-apps).</p>
-            <p>Zo kan het wel: tik op <strong>Link openen</strong>, kies in Safari <strong>Deel → Bewaar in Bestanden</strong>, en importeer dat bestand hierboven met <strong>Rooster importeren</strong>.</p>
+          <div class="rounded-2xl bg-amber-500/10 border border-amber-400/30 px-3 py-2.5 text-[11px] text-amber-100 leading-relaxed space-y-2">
+            <p><strong>Je iPhone mag deze link niet zelf ophalen</strong> (de server van je rooster staat dat niet toe voor web-apps). Met de app <strong>Opdrachten</strong> lukt het wel. Eenmalig instellen:</p>
+            <ol class="list-decimal pl-4 space-y-0.5">
+              <li>Tik hieronder op <strong>Kopieer link</strong>.</li>
+              <li>Open de app <strong>Opdrachten</strong> → <strong>+</strong> → <strong>Voeg taak toe</strong> → zoek <strong>Haal inhoud van URL op</strong>, tik op "URL" en plak de link.</li>
+              <li>Voeg daaronder de taak <strong>Kopieer naar klembord</strong> toe en noem de opdracht bijv. "BOULBAR rooster".</li>
+            </ol>
+            <p>Daarna steeds: voer de opdracht uit, open BOULBAR en tik op <strong>Plak rooster</strong>.</p>
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <button type="button" id="rooster-kopieer-btn" class="py-2.5 rounded-2xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-100 text-xs font-semibold touch-manipulation">Kopieer link</button>
+            <button type="button" id="rooster-plak-btn" class="py-2.5 rounded-2xl bg-sky-400 text-slate-950 text-xs font-bold touch-manipulation">Plak rooster</button>
+          </div>
+          <div id="rooster-plak-veld" class="hidden space-y-2">
+            <textarea id="rooster-plak-tekst" rows="3" placeholder="Houd ingedrukt en kies Plak" class="${INPUT} px-3 text-xs font-mono"></textarea>
+            <button type="button" id="rooster-plak-verwerk" class="w-full py-2.5 rounded-2xl bg-sky-400 text-slate-950 text-xs font-bold touch-manipulation">Rooster verwerken</button>
           </div>` : st.roosterFout ? `<p class="text-[11px] text-amber-300">Laatste poging mislukt: ${escapeHtml(st.roosterFout)}</p>` : ''}
-          <div class="grid ${cors ? 'grid-cols-3' : 'grid-cols-2'} gap-2">
-            ${cors ? `<a href="${escapeHtml(st.roosterLink.replace(/^webcal:/i, 'https:'))}" target="_blank" rel="noopener" class="py-2.5 rounded-2xl bg-sky-400 text-slate-950 text-xs font-bold text-center touch-manipulation">Link openen</a>` : ''}
+          <div class="grid grid-cols-2 gap-2">
             <button type="button" id="rooster-sync-btn" class="py-2.5 rounded-2xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-100 text-xs font-semibold touch-manipulation">Nu bijwerken</button>
             <button type="button" id="rooster-ontkoppel-btn" class="py-2.5 rounded-2xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 text-xs font-semibold touch-manipulation">Ontkoppelen</button>
           </div>
@@ -3656,6 +3682,27 @@
         syncRoosterLink(false);
       });
       on('#rooster-sync-btn', 'click', () => syncRoosterLink(false));
+      on('#rooster-kopieer-btn', 'click', async () => {
+        const link = state.settings.roosterLink.replace(/^webcal:/i, 'https:');
+        try { await navigator.clipboard.writeText(link); showToast('Link gekopieerd.', 'success'); }
+        catch (e) {
+          const veld = document.getElementById('rooster-plak-tekst');
+          document.getElementById('rooster-plak-veld').classList.remove('hidden');
+          veld.value = link; veld.select();
+          showToast('Kopiëren lukte niet automatisch: de link staat geselecteerd in het vak.', 'info');
+        }
+      });
+      on('#rooster-plak-btn', 'click', async () => {
+        try {
+          const tekst = await navigator.clipboard.readText();
+          verwerkRoosterTekst(tekst);
+        } catch (e) {
+          document.getElementById('rooster-plak-veld').classList.remove('hidden');
+          document.getElementById('rooster-plak-tekst').focus();
+          showToast('Houd je vinger in het vak en kies Plak.', 'info');
+        }
+      });
+      on('#rooster-plak-verwerk', 'click', () => verwerkRoosterTekst(document.getElementById('rooster-plak-tekst').value));
       on('#rooster-ontkoppel-btn', 'click', () => {
         openConfirmModal({
           title: 'Rooster-link ontkoppelen?',
