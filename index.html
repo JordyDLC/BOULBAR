@@ -529,6 +529,8 @@
         tekstGrootte: 'normaal',         // 'klein' | 'normaal' | 'groot'
         trillen: true,                   // korte trilling bij opslaan/verwijderen (Android)
         autoBevestigen: true,            // geplande diensten tellen vanzelf mee zodra ze voorbij zijn
+        tienProcent: 'buiten',           // pilot 10%: 'buiten' = extra/verlengde diensten buiten rooster, 'contract' = elk uur boven contract
+        wachtdag: true,                  // eerste ziektedag onbetaald
         roosterLink: '',                 // agendalink (.ics) van het rooster, bijv. ESS/ORTEC
         roosterSyncAt: 0,                // laatste keer opgehaald (ms)
         roosterFout: '',                 // '' | 'cors' | foutmelding
@@ -738,7 +740,7 @@
       '20': '1 dag vooraf / zelfde dag (20%)'
     };
     const FEESTDAG_MODI = ['auto', 'ja', 'nee'];
-    const PILOT_STATUSSEN = ['Regulier', 'Roostervrij (35%)', 'FMT (10%)'];
+    const PILOT_STATUSSEN = ['Regulier', 'Roostervrij (35%)', 'FMT (10%)', 'Extra dienst (10%)'];
     function isVerlof(shift) { return !!shift && VERLOF_SOORTEN.includes(shift.soort); }
     const has = (obj, key) => Object.prototype.hasOwnProperty.call(obj, key);
 
@@ -782,7 +784,8 @@
         verschuiving: soort === 'dienst' && has(VERSCHUIVINGEN, String(raw.verschuiving)) ? String(raw.verschuiving) : 'geen',
         gepland: raw.gepland === true,
         locatie: String(raw.locatie || '').replace(/\s+/g, ' ').trim().slice(0, 40),
-        icsUid: String(raw.icsUid || '').slice(0, 600),          // koppeling met de dienst in de rooster-link
+        icsUid: String(raw.icsUid || '').slice(0, 600),
+        buitenRoosterUren: soort === 'dienst' ? Math.min(24, num(raw.buitenRoosterUren, 0)) : 0,   // verlengd/verschoven buiten het gepubliceerde rooster          // koppeling met de dienst in de rooster-link
         icsHandmatig: raw.icsHandmatig === true,                 // zelf aangepast: tijden niet meer overschrijven
         notitie: String(raw.notitie || '')
       };
@@ -857,6 +860,8 @@
         tekstGrootte: ['klein', 'normaal', 'groot'].includes(ps.tekstGrootte) ? ps.tekstGrootte : 'normaal',
         trillen: ps.trillen !== false,
         autoBevestigen: ps.autoBevestigen !== false,
+        tienProcent: ps.tienProcent === 'contract' ? 'contract' : 'buiten',
+        wachtdag: ps.wachtdag !== false,
         roosterLink: /^(https|webcal):\/\//i.test(String(ps.roosterLink || '')) ? String(ps.roosterLink).trim().slice(0, 600) : '',
         roosterSyncAt: Number(ps.roosterSyncAt) || 0,
         roosterFout: String(ps.roosterFout || '').slice(0, 200),
@@ -878,12 +883,8 @@
       if (parsed && parsed.loonstroken && typeof parsed.loonstroken === 'object') {
         Object.entries(parsed.loonstroken).forEach(([start, v]) => {
           if (!isValidISODate(start) || !v || typeof v !== 'object') return;
-          const bruto = v.bruto === null || v.bruto === '' ? null : Number(v.bruto);
-          const reiskosten = v.reiskosten === null || v.reiskosten === '' ? null : Number(v.reiskosten);
-          loonstroken[start] = {
-            bruto: Number.isFinite(bruto) ? bruto : null,
-            reiskosten: Number.isFinite(reiskosten) ? reiskosten : null
-          };
+          const getal = (x) => { const n = x === null || x === undefined || x === '' ? null : Number(x); return Number.isFinite(n) ? n : null; };
+          loonstroken[start] = { bruto: getal(v.bruto), reiskosten: getal(v.reiskosten), bonus: getal(v.bonus), netto: getal(v.netto) };
         });
       }
       // Eenmalig: de standaard-snelknoppen Dag/Nacht hadden vroeger 30 min pauze; nu geen pauze meer standaard
@@ -1003,7 +1004,7 @@
       'nettoUren', 'dagUren', 'avondUren', 'nachtUren', 'weekendUren', 'feestdagUren', 'oudjaarUren', 'pilotUren',
       'verschuivingUren', 'gewerktUren', 'verlofUren', 'vakantieUren', 'ziekUren',
       'basisLoonBedrag', 'avondToeslagBedrag', 'nachtToeslagBedrag', 'weekendToeslagBedrag', 'ortBedrag',
-      'feestdagToeslagBedrag', 'oudjaarToeslagBedrag', 'pilotToeslagBedrag', 'verschuivingBedrag', 'totaalToeslagBedrag',
+      'feestdagToeslagBedrag', 'oudjaarToeslagBedrag', 'pilotToeslagBedrag', 'pilotRvBedrag', 'pilotTienBedrag', 'pilotTienUren', 'wachtdagUren', 'verschuivingBedrag', 'totaalToeslagBedrag',
       'minimumBedrag', 'oproepBedrag', 'ziekteKorting', 'verlofBedrag', 'vakantieBedrag', 'ziekBedrag',
       'reiskostenBedrag', 'brutoDienstBedrag', 'vakantiegeldGrondslag'
     ];
@@ -1016,7 +1017,7 @@
 
     function calculateShiftBreakdown(shift) {
       const r = tariefVoor(shift.datum);
-      const key = `${JSON.stringify(shift)}|${r.vanaf}|${state.settings.verlofMetToeslagen}|${state.settings.pilotRegels}`;
+      const key = `${JSON.stringify(shift)}|${r.vanaf}|${state.settings.verlofMetToeslagen}|${state.settings.pilotRegels}|${state.settings.tienProcent}|${shift.soort === 'ziek' ? isWachtdag(shift) : ''}`;
       if (calcCache.has(key)) return calcCache.get(key);
       let b;
       try {
@@ -1101,12 +1102,18 @@
 
       const pilotModus = state.settings.pilotRegels;
       if (!verlof && pilotModus) {
-        // Pilot: op een roostervrije dag altijd 35% over elk uur (per dienst);
-        // de 10% over uren boven contract wordt per periode berekend (zie summarizePeriod)
+        // Pilot: op een roostervrije dag altijd 35% over elk uur (per dienst).
+        // 10% (flex- en meerwerktoeslag): over een extra dienst of de uren die je buiten je gepubliceerde
+        // rooster werkt (verlengd/verschoven). Die twee tellen nooit samen op.
+        // Staat de 10% op "elk uur boven contract", dan rekent summarizePeriod die per periode.
         if (shift.pilotStatus === 'Roostervrij (35%)') {
           b.pilotUren = nettoUren;
-          b.pilotToeslagBedrag = nettoUren * pct(t.pilotRoostervrij) * uurloon;
+          b.pilotRvBedrag = nettoUren * pct(t.pilotRoostervrij) * uurloon;
+        } else if (state.settings.tienProcent !== 'contract') {
+          b.pilotTienUren = shift.pilotStatus === 'Extra dienst (10%)' ? nettoUren : Math.min(nettoUren, shift.buitenRoosterUren || 0);
+          b.pilotTienBedrag = b.pilotTienUren * pct(t.pilotFmt) * uurloon;
         }
+        b.pilotToeslagBedrag = b.pilotRvBedrag + b.pilotTienBedrag;
         if (nettoUren > 0 && nettoUren < r.minimumUren) b.minimumBedrag = (r.minimumUren - nettoUren) * uurloon;
       } else if (!verlof) {
         if (shift.pilotStatus === 'Roostervrij (35%)') {
@@ -1129,7 +1136,10 @@
       b.basisLoonBedrag = nettoUren * uurloon;
       b.totaalToeslagBedrag = b.ortBedrag + b.feestdagToeslagBedrag + b.oudjaarToeslagBedrag + b.pilotToeslagBedrag + b.verschuivingBedrag;
       const loon = b.basisLoonBedrag + b.totaalToeslagBedrag + b.minimumBedrag;
-      if (shift.soort === 'ziek') b.ziekteKorting = loon * (1 - Math.min(100, r.ziektePct) / 100);
+      if (shift.soort === 'ziek') {
+        if (isWachtdag(shift)) { b.wachtdag = true; b.wachtdagUren = nettoUren; b.ziekteKorting = loon; }
+        else b.ziekteKorting = loon * (1 - Math.min(100, r.ziektePct) / 100);
+      }
       b.reiskostenBedrag = verlof ? 0 : reis;
       b.brutoDienstBedrag = loon - b.ziekteKorting + b.reiskostenBedrag;
       b.vakantiegeldGrondslag = loon - b.ziekteKorting;
@@ -1139,6 +1149,22 @@
       if (shift.soort === 'vakantie') { b.vakantieUren = nettoUren; b.vakantieBedrag = loon; }
       if (shift.soort === 'ziek') { b.ziekUren = nettoUren; b.ziekBedrag = loon - b.ziekteKorting; }
       return b;
+    }
+
+    // Wachtdag: de eerste dag van een ziekmelding wordt niet betaald.
+    // Een ziekdag is de eerste als de registratie ervóór (binnen 14 dagen) geen ziekdag is.
+    function isWachtdag(shift) {
+      if (!state.settings.wachtdag || shift.soort !== 'ziek') return false;
+      const sleutel = (x) => `${x.datum} ${x.startTijd}`;
+      const eigen = sleutel(shift);
+      const grens = addDaysISO(shift.datum, -14);
+      let vorige = null;
+      for (const x of state.shifts) {
+        if (x.id === shift.id || x.gepland || x.datum < grens) continue;
+        const k = sleutel(x);
+        if (k < eigen && (!vorige || k > sleutel(vorige))) vorige = x;
+      }
+      return !vorige || vorige.soort !== 'ziek';
     }
 
     // Overzicht van één loonperiode (alleen bevestigde diensten; geplande apart)
@@ -1177,9 +1203,15 @@
         s.overwerkBedrag = 0;
         s.meeruren = all.length === 0 ? 0 : Math.max(0, s.nettoUren - s.contract);
         s.pilotMeerRoostervrij = 0;
-        // uren op een roostervrije dag hebben al 35% en krijgen niet nog eens 10%
-        s.pilotMeerOverig = Math.max(0, s.meeruren - s.pilotUren);
-        s.pilotMeerBedrag = s.pilotMeerOverig * (r.toeslagen.pilotFmt || 0) / 100 * r.basisUurloon;
+        if (state.settings.tienProcent === 'contract') {
+          // 10% over elk uur boven contract; uren op een roostervrije dag hebben al 35%
+          s.pilotMeerOverig = Math.max(0, s.meeruren - s.pilotUren);
+          s.pilotMeerBedrag = s.pilotMeerOverig * (r.toeslagen.pilotFmt || 0) / 100 * r.basisUurloon;
+        } else {
+          // 10% alleen over extra/verlengde diensten buiten rooster (al per dienst berekend)
+          s.pilotMeerOverig = s.pilotTienUren;
+          s.pilotMeerBedrag = 0;
+        }
       } else {
         s.overuren = Math.max(0, s.nettoUren - s.overwerkGrens);
         s.overwerkBedrag = s.overuren * ((r.toeslagen.overwerk || 0) / 100) * r.basisUurloon;
@@ -1193,7 +1225,9 @@
       s.minurenBedrag = state.settings.minurenDoorbetalen && s.afgelopen ? s.minuren * r.basisUurloon : 0;
       s.saldo = s.leeg ? 0 : s.urenTotaal - s.contract;
       s.toeslagenTotaal = s.totaalToeslagBedrag + s.overwerkBedrag + s.pilotMeerBedrag;
-      s.bruto = s.brutoDienstBedrag + s.overwerkBedrag + s.pilotMeerBedrag + s.minurenBedrag;
+      const lsBonus = state.loonstroken[s.start];
+      s.bonus = lsBonus && Number.isFinite(lsBonus.bonus) ? lsBonus.bonus : 0;     // bonus / eenmalige betaling (zelf ingevuld)
+      s.bruto = s.brutoDienstBedrag + s.overwerkBedrag + s.pilotMeerBedrag + s.minurenBedrag + s.bonus;
       s.brutoExclReis = s.bruto - s.reiskostenBedrag;
       s.vakantiegeld = (s.vakantiegeldGrondslag + s.overwerkBedrag + s.pilotMeerBedrag + s.minurenBedrag) * (r.vakantiegeldPct / 100);
       // Opbouw vakantie-uren (art. 59): over betaalde uren, max. 144 per 4 weken (36 per week)
@@ -1359,7 +1393,7 @@
         `;;;;;;;Totaal uren;${n2(sum.urenTotaal)}`,
         `;;;;;;;Contracturen;${n2(sum.contract)}`,
         sum.pilotModus
-          ? `;;;;;;;Uren boven contract (pilot, 10%);${n2(sum.pilotMeerOverig)};Op roostervrije dag (35%);${n2(sum.pilotUren)};Pilottoeslag (EUR);${n2(sum.pilotMeerBedrag + sum.pilotToeslagBedrag)}`
+          ? `;;;;;;;Uren met 10% (pilot);${n2(sum.pilotMeerOverig)};Op roostervrije dag (35%);${n2(sum.pilotUren)};Pilottoeslag (EUR);${n2(sum.pilotMeerBedrag + sum.pilotToeslagBedrag)}`
           : `;;;;;;;Overuren (boven ${formatNum(sum.overwerkGrens)});${n2(sum.overuren)};Overwerktoeslag (EUR);${n2(sum.overwerkBedrag)}`,
         `;;;;;;;Minuren;${n2(sum.minuren)};Minuren doorbetaald (EUR);${n2(sum.minurenBedrag)}`,
         `;;;;;;;Bruto periode (EUR);${n2(sum.bruto)}`,
@@ -1939,7 +1973,7 @@
           ${sum.pilotModus ? `
           <div class="grid grid-cols-3 gap-2 text-center">
             <div class="rounded-2xl bg-slate950/60 border border-slate-800 px-2 py-2.5">
-              <p class="text-[11px] text-slate-400">Boven contract</p>
+              <p class="text-[11px] text-slate-400">${state.settings.tienProcent === 'contract' ? 'Boven contract' : 'Extra / verlengd'}</p>
               <p class="text-sm font-bold ${sum.pilotMeerOverig > 0 ? 'text-emerald-400' : 'text-white'} mt-0.5">${formatHours(sum.pilotMeerOverig)}</p>
               <p class="text-[10px] text-slate-500">+${t.pilotFmt}% toeslag</p>
             </div>
@@ -1954,7 +1988,7 @@
               <p class="text-[10px] text-slate-500">${state.settings.minurenDoorbetalen ? (sum.afgelopen ? 'doorbetaald' : 'na afloop betaald') : 'niet betaald'}</p>
             </div>
           </div>
-          <p class="text-[11px] text-slate-500">Contract deze periode: ${formatNum(sum.contract)} u. ${t.pilotFmt}% over elk uur daarboven. Op een roostervrije dag altijd ${t.pilotRoostervrij}% over elk uur; die uren krijgen niet nog eens ${t.pilotFmt}%.</p>` : `
+          <p class="text-[11px] text-slate-500">Contract deze periode: ${formatNum(sum.contract)} u · gewerkt boven contract: ${formatHours(sum.meeruren)}. ${state.settings.tienProcent === 'contract' ? `${t.pilotFmt}% over elk uur boven contract.` : `${t.pilotFmt}% over extra diensten en verlengde of verschoven uren buiten je rooster.`} Op een roostervrije dag altijd ${t.pilotRoostervrij}%; die uren krijgen geen ${t.pilotFmt}% erbij.</p>` : `
           <div class="grid grid-cols-3 gap-2 text-center">
             <div class="rounded-2xl bg-slate950/60 border border-slate-800 px-2 py-2.5">
               <p class="text-[11px] text-slate-400">Meeruren</p>
@@ -2201,8 +2235,8 @@
         [`Feestdagtoeslag (${t.feestdag}%)`, `${formatHours(sum.feestdagUren)} · stapelt op ORT`, sum.feestdagToeslagBedrag, 'text-amber-300', true, 'feestdag'],
         [`Oudjaarsdag na 16:00 (${t.oudjaarNa16}%)`, `${formatHours(sum.oudjaarUren)} · stapelt op ORT`, sum.oudjaarToeslagBedrag, 'text-amber-300', true, 'oudjaar'],
         ['Pilotrooster (Roostervrij / FMT)', `${formatHours(sum.pilotUren)} · extra pilottoeslag`, sum.pilotToeslagBedrag, 'text-sky-300', !sum.pilotModus, 'pilot'],
-        [`Pilot: uren boven contract (${t.pilotFmt}%)`, `${formatHours(sum.pilotMeerOverig)} boven ${formatNum(sum.contract)} u${sum.pilotUren > 0 ? ' (excl. roostervrije dag)' : ''}`, sum.pilotMeerOverig * (t.pilotFmt / 100) * r.basisUurloon, 'text-sky-300', sum.pilotModus, 'boven'],
-        [`Pilot: roostervrije dag (${t.pilotRoostervrij}%)`, `${formatHours(sum.pilotUren)} gewerkt op roostervrije dag`, sum.pilotToeslagBedrag, 'text-sky-300', sum.pilotModus, 'pilot'],
+        [`Pilot: flex- en meerwerk (${t.pilotFmt}%)`, state.settings.tienProcent === 'contract' ? `${formatHours(sum.pilotMeerOverig)} boven ${formatNum(sum.contract)} u${sum.pilotUren > 0 ? ' (excl. roostervrije dag)' : ''}` : `${formatHours(sum.pilotTienUren)} extra of verlengd buiten je rooster`, state.settings.tienProcent === 'contract' ? sum.pilotMeerBedrag : sum.pilotTienBedrag, 'text-sky-300', sum.pilotModus, 'boven'],
+        [`Pilot: roostervrije dag (${t.pilotRoostervrij}%)`, `${formatHours(sum.pilotUren)} gewerkt op roostervrije dag`, sum.pilotRvBedrag, 'text-sky-300', sum.pilotModus, 'pilot'],
         ['Verschuivingstoeslag', `${formatHours(sum.verschuivingUren)} · dienst later bekend`, sum.verschuivingBedrag, 'text-sky-300', sum.verschuivingBedrag > 0, 'verschuiving'],
         [`Overwerktoeslag (${t.overwerk}%)`, `${formatHours(sum.overuren)} boven ${formatNum(sum.overwerkGrens)} u`, sum.overwerkBedrag, 'text-emerald-300', sum.overwerkBedrag > 0, 'boven'],
         [`Aanvulling minimaal ${r.minimumUren} uur`, 'korte diensten aangevuld (art. 45)', sum.minimumBedrag, 'text-slate-100', sum.minimumBedrag > 0, 'minimum'],
@@ -2210,7 +2244,8 @@
         ['Minuren doorbetaald', `${formatHours(sum.minuren)} onder ${formatNum(sum.contract)} u contract`, sum.minurenBedrag, 'text-amber-300', sum.minurenBedrag > 0, 'minuren'],
         ['Calamiteiten- / buitengewoon verlof', `${formatHours(sum.verlofUren)} · ${state.settings.verlofMetToeslagen ? 'incl. toeslagen' : 'basisuurloon'} (al in totaal)`, sum.verlofBedrag, 'text-rose-300', sum.verlofUren > 0, 'verlof'],
         ['Vakantie', `${formatHours(sum.vakantieUren)} · doorbetaald (al in totaal)`, sum.vakantieBedrag, 'text-rose-300', sum.vakantieUren > 0, 'vakantie'],
-        [`Ziek (${r.ziektePct}%)`, `${formatHours(sum.ziekUren)} · doorbetaald (al in totaal)`, sum.ziekBedrag, 'text-rose-300', sum.ziekUren > 0, 'ziek']
+        [`Ziek (${r.ziektePct}%)`, `${formatHours(sum.ziekUren)} · doorbetaald (al in totaal)${sum.wachtdagUren > 0 ? ` · waarvan ${formatHours(sum.wachtdagUren)} wachtdag (onbetaald)` : ''}`, sum.ziekBedrag, 'text-rose-300', sum.ziekUren > 0, 'ziek'],
+        ['Bonus / eenmalige betaling', 'zelf ingevuld bij Loonstrook vergelijken (al in totaal)', sum.bonus, 'text-emerald-300', sum.bonus > 0, 'geld']
       ].filter((x) => x[4]);
     }
 
@@ -2246,7 +2281,7 @@
     }
 
     function renderLoonstrook(sum) {
-      const ls = state.loonstroken[sum.start] || { bruto: null, reiskosten: null };
+      const ls = { bruto: null, reiskosten: null, bonus: null, netto: null, ...(state.loonstroken[sum.start] || {}) };
       const appLoon = sum.brutoExclReis;
       const verschilLoon = ls.bruto === null ? null : ls.bruto - appLoon;
       const verschilReis = ls.reiskosten === null ? null : ls.reiskosten - sum.reiskostenBedrag;
@@ -2267,7 +2302,16 @@
               <label class="${LABEL}" for="ls-reis">Reiskosten (€)</label>
               <input id="ls-reis" name="reiskosten" type="number" step="0.01" inputmode="decimal" value="${ls.reiskosten ?? ''}" placeholder="optioneel" class="${INPUT} px-3 placeholder:text-slate-600" />
             </div>
+            <div>
+              <label class="${LABEL}" for="ls-bonus">Bonus / eenmalig (€)</label>
+              <input id="ls-bonus" name="bonus" type="number" step="0.01" inputmode="decimal" value="${ls.bonus ?? ''}" placeholder="telt mee in bruto" class="${INPUT} px-3 placeholder:text-slate-600" />
+            </div>
+            <div>
+              <label class="${LABEL}" for="ls-netto">Netto uitbetaald (€)</label>
+              <input id="ls-netto" name="netto" type="number" step="0.01" inputmode="decimal" value="${ls.netto ?? ''}" placeholder="optioneel" class="${INPUT} px-3 placeholder:text-slate-600" />
+            </div>
           </div>
+          <p class="text-[11px] text-slate-500">Bruto loon = het totaal "betalingen" op je strook, mét bonus en zonder reiskosten. De bonus telt mee in de totalen van de app; het netto bedrag wordt alleen bewaard voor je overzicht bij Jaar.</p>
           <div class="grid grid-cols-2 gap-2.5 text-xs">
             <div class="rounded-2xl bg-slate950/60 border border-slate-800 px-3 py-2">
               <p class="text-slate-400">App: ${formatEuro(appLoon)}</p>
@@ -2410,6 +2454,21 @@
           </div>
           ${checkbox('verlofMetToeslagen', s.verlofMetToeslagen, 'Toeslagen doorbetalen bij verlof, vakantie en ziekte', 'Ook de ORT en feestdagtoeslag van de gemiste dienst meerekenen. Uit: alleen basisuurloon.')}
           ${checkbox('pilotRegels', s.pilotRegels, 'Pilotrooster-regels (nieuwe roostersystematiek)', `Over elk uur boven je contracturen in een periode ${tariefVoor(todayISO()).toeslagen.pilotFmt}% toeslag; over elk uur op een roostervrije dag ${tariefVoor(todayISO()).toeslagen.pilotRoostervrij}%. De overwerktoeslag vanaf 152 uur en de verschuivingstoeslag vervallen. Uit: de gewone CAO-regels.`)}
+          ${s.pilotRegels ? `
+          <div class="space-y-2">
+            <p class="text-xs font-semibold text-slate-300">Pilot: ${tariefVoor(todayISO()).toeslagen.pilotFmt}%-toeslag (flex- en meerwerk)</p>
+            <label class="flex items-start gap-3 rounded-2xl bg-slate950/60 border border-slate-800 px-3.5 py-3 cursor-pointer">
+              <input type="radio" name="tienProcent" value="buiten" ${s.tienProcent !== 'contract' ? 'checked' : ''} class="mt-0.5 w-5 h-5 accent-sky-500 shrink-0" />
+              <span><span class="block text-sm font-medium text-slate-200">Extra en verlengde diensten buiten rooster</span>
+              <span class="block text-[11px] text-slate-400 mt-0.5">Zoals de pilotregels (art. 43) en zoals op je loonstrook: alleen uren buiten je gepubliceerde rooster krijgen de toeslag.</span></span>
+            </label>
+            <label class="flex items-start gap-3 rounded-2xl bg-slate950/60 border border-slate-800 px-3.5 py-3 cursor-pointer">
+              <input type="radio" name="tienProcent" value="contract" ${s.tienProcent === 'contract' ? 'checked' : ''} class="mt-0.5 w-5 h-5 accent-sky-500 shrink-0" />
+              <span><span class="block text-sm font-medium text-slate-200">Elk uur boven je contracturen</span>
+              <span class="block text-[11px] text-slate-400 mt-0.5">Per periode over alle uren boven je contract (behalve roostervrije dagen).</span></span>
+            </label>
+          </div>` : ''}
+          ${checkbox('wachtdag', s.wachtdag, 'Wachtdag bij ziekte', 'De eerste dag van een ziekmelding wordt niet betaald (staat op je loonstrook als "wachtdaguren"). De dagen daarna volgens het percentage bij Loon & Toeslagen.')}
           ${checkbox('autoBevestigen', s.autoBevestigen, 'Geplande diensten automatisch bevestigen', 'Zodra de eindtijd van een geplande dienst voorbij is, telt hij vanzelf mee als gewerkt. Wijkt een dienst af? Pas hem dan achteraf aan. Uit: je bevestigt zelf.')}
           ${checkbox('minurenDoorbetalen', s.minurenDoorbetalen, 'Minuren doorbetalen', 'Werk je in een periode minder dan je contracturen, dan worden de ontbrekende uren aan het eind van de periode tegen basisuurloon meegeteld.')}
           <div class="pt-1 border-t border-slate-800 grid grid-cols-2 gap-3">
@@ -3165,11 +3224,17 @@
                 <label class="${LABEL}" for="f-pilot">${state.settings.pilotRegels ? 'Dag in rooster' : 'Pilot Status'}</label>
                 <select id="f-pilot" name="pilotStatus" class="${INPUT} px-3 disabled:opacity-40" ${isDienst ? '' : 'disabled'}>
                   ${state.settings.pilotRegels
-                    ? `<option value="Regulier" ${f.pilotStatus !== 'Roostervrij (35%)' ? 'selected' : ''}>Gewone dag</option><option value="Roostervrij (35%)" ${f.pilotStatus === 'Roostervrij (35%)' ? 'selected' : ''}>Roostervrije dag</option>`
+                    ? `<option value="Regulier" ${!['Roostervrij (35%)', 'Extra dienst (10%)'].includes(f.pilotStatus) ? 'selected' : ''}>Gewone dag</option><option value="Roostervrij (35%)" ${f.pilotStatus === 'Roostervrij (35%)' ? 'selected' : ''}>Roostervrije dag (35%)</option>${state.settings.tienProcent !== 'contract' ? `<option value="Extra dienst (10%)" ${f.pilotStatus === 'Extra dienst (10%)' ? 'selected' : ''}>Extra dienst buiten rooster (10%)</option>` : ''}`
                     : PILOT_STATUSSEN.map((p) => `<option value="${p}" ${f.pilotStatus === p ? 'selected' : ''}>${p}</option>`).join('')}
                 </select>
               </div>
             </div>
+            ${state.settings.pilotRegels && state.settings.tienProcent !== 'contract' ? `
+            <div id="buiten-rooster-veld" class="${isDienst && f.pilotStatus === 'Regulier' ? '' : 'hidden'}">
+              <label class="${LABEL}" for="f-buiten">Waarvan verlengd of verschoven buiten je rooster (uren, 10%)</label>
+              <input id="f-buiten" type="number" min="0" max="24" step="0.25" inputmode="decimal" name="buitenRoosterUren" value="${f.buitenRoosterUren || 0}" class="${INPUT} px-3" />
+              <p class="text-[11px] text-slate-500 mt-1">Bijv. je dienst werd 2 uur verlengd: vul 2 in. Een hele extra dienst? Kies bij "Dag in rooster" voor Extra dienst.</p>
+            </div>` : ''}
             <div class="${state.settings.pilotRegels ? 'hidden' : ''}">
               <label class="${LABEL}" for="f-verschuiving">Verschuiving (dienst buiten gepubliceerd rooster)</label>
               <select id="f-verschuiving" name="verschuiving" class="${INPUT} px-3 disabled:opacity-40" ${isDienst ? '' : 'disabled'}>
@@ -3288,6 +3353,8 @@
                 ${shift.gepland ? badge(voorbij ? 'Gepland · bevestigen' : 'Gepland', 'bg-sky-500/15 text-sky-300 border border-sky-400/30') : ''}
                 ${shift.soort !== 'dienst' ? badge(SOORTEN[shift.soort], 'bg-rose-500/15 text-rose-300 border border-rose-400/30') : ''}
                 ${shift.pilotStatus !== 'Regulier' ? badge(shift.pilotStatus, 'bg-sky-500/15 text-sky-300 border border-sky-400/25') : ''}
+                ${b.wachtdag ? badge('Wachtdag · onbetaald', 'bg-amber-500/15 text-amber-300 border border-amber-400/25') : ''}
+                ${b.pilotTienUren > 0 && shift.pilotStatus !== 'Extra dienst (10%)' ? badge(`${formatNum(b.pilotTienUren)} u buiten rooster`, 'bg-sky-500/15 text-sky-300 border border-sky-400/25') : ''}
                 ${shift.verschuiving !== 'geen' ? badge(`Verschoven ${shift.verschuiving}%`, 'bg-indigo-500/15 text-indigo-300 border border-indigo-400/25') : ''}
                 ${b.feestdagNamen.map((n) => badge(n, amber)).join('')}
                 ${shift.feestdag === 'ja' ? badge('Feestdag (handmatig)', amber) : ''}
@@ -3337,10 +3404,12 @@
       const year = viewYear;
       const indices = periodsInYear(year);
       const sums = indices.map((i) => summarizePeriod(i));
-      const tot = { uren: 0, bruto: 0, toeslagen: 0, vakantiegeld: 0, overuren: 0, reis: 0 };
+      const tot = { uren: 0, bruto: 0, toeslagen: 0, vakantiegeld: 0, overuren: 0, reis: 0, netto: 0, nettoN: 0 };
       sums.forEach((s) => {
         tot.uren += s.urenTotaal; tot.bruto += s.bruto; tot.toeslagen += s.toeslagenTotaal;
         tot.vakantiegeld += s.vakantiegeld; tot.overuren += s.overuren; tot.reis += s.reiskostenBedrag;
+        const ln = state.loonstroken[s.start];
+        if (ln && Number.isFinite(ln.netto)) { tot.netto += ln.netto; tot.nettoN += 1; }
       });
       const lastIdx = Math.min(indices[indices.length - 1], currentPeriodIndex());
       const saldoEind = indices.length && lastIdx >= indices[0] ? lopendSaldo(lastIdx) : null;
@@ -3365,6 +3434,7 @@
           <div class="rounded-3xl bg-gradient-to-br from-sky-950/70 to-slate900 border border-sky-500/30 p-4"><p class="text-xs text-sky-300 font-medium">Bruto (indicatie)</p><p class="text-xl font-extrabold text-white mt-1" ${telOp(tot.bruto, 'euro', 'jr-bruto')}>${formatEuro(tot.bruto)}</p><p class="text-[11px] text-slate-400 mt-1">waarvan reiskosten ${formatEuro(tot.reis)}</p></div>
           <div class="${CARD}"><p class="text-xs text-slate-400 font-medium">Toeslagen</p><p class="text-xl font-bold text-emerald-400 mt-1" ${telOp(tot.toeslagen, 'euro', 'jr-toeslag')}>${formatEuro(tot.toeslagen)}</p><p class="text-[11px] text-slate-400 mt-1">${formatHours(tot.overuren)} overuren</p></div>
           <div class="${CARD}"><p class="text-xs text-slate-400 font-medium">Vakantiegeld opbouw</p><p class="text-xl font-bold text-violet-300 mt-1" ${telOp(tot.vakantiegeld, 'euro', 'jr-vg')}>${formatEuro(tot.vakantiegeld)}</p><p class="text-[11px] text-slate-400 mt-1">over periode ${sums.length ? (sums[0].info.nr || 1) : 1} t/m ${sums.length ? (sums[sums.length - 1].info.nr || sums.length) : ''} van ${year}</p></div>
+          ${tot.nettoN ? `<div class="${CARD} col-span-2 flex items-end justify-between gap-3"><div><p class="text-xs text-slate-400 font-medium">Netto uitbetaald (volgens loonstroken)</p><p class="text-xl font-extrabold text-white mt-1" ${telOp(tot.netto, 'euro', 'jr-netto')}>${formatEuro(tot.netto)}</p></div><p class="text-[11px] text-slate-400 text-right">${tot.nettoN} loonstro${tot.nettoN === 1 ? 'ok' : 'ken'} ingevuld</p></div>` : ''}
         </section>
 
         <section class="${CARD} space-y-3">
@@ -3427,7 +3497,7 @@
               <button type="button" data-goto-period="${s.index}" class="goto-period-btn w-full text-left py-2.5 flex items-center justify-between gap-2 touch-manipulation">
                 <div class="min-w-0">
                   <p class="text-sm font-semibold ${s.index === cur ? 'text-sky-300' : 'text-slate-200'}">Periode ${s.info.nr || n + 1} <span class="text-xs font-normal text-slate-400">· ${formatShortDate(s.start)} – ${formatShortDate(s.end)}</span></p>
-                  <p class="text-[11px] text-slate-400">${s.leeg ? 'geen diensten' : `${formatHours(s.urenTotaal)} · <span class="${s.saldo >= 0 ? 'text-emerald-400' : 'text-amber-300'}">${formatSigned(s.saldo)}</span>${s.overuren > 0 ? ` · ${formatHours(s.overuren)} over` : ''} · <span class="text-violet-300">+${formatNum(s.vakantieOpbouw)} u vak.</span>`}${verschil !== null ? ` · loonstrook ${Math.abs(verschil) < 0.01 ? '<span class="text-emerald-400">klopt</span>' : `<span class="${verschil < 0 ? 'text-rose-300' : 'text-sky-300'}">${verschil > 0 ? '+' : '−'}${formatEuro(Math.abs(verschil))}</span>`}` : ''}</p>
+                  <p class="text-[11px] text-slate-400">${s.leeg ? 'geen diensten' : `${formatHours(s.urenTotaal)} · <span class="${s.saldo >= 0 ? 'text-emerald-400' : 'text-amber-300'}">${formatSigned(s.saldo)}</span>${s.overuren > 0 ? ` · ${formatHours(s.overuren)} over` : ''} · <span class="text-violet-300">+${formatNum(s.vakantieOpbouw)} u vak.</span>`}${ls && Number.isFinite(ls.netto) ? ` · netto ${formatEuro(ls.netto)}` : ''}${verschil !== null ? ` · loonstrook ${Math.abs(verschil) < 0.01 ? '<span class="text-emerald-400">klopt</span>' : `<span class="${verschil < 0 ? 'text-rose-300' : 'text-sky-300'}">${verschil > 0 ? '+' : '−'}${formatEuro(Math.abs(verschil))}</span>`}` : ''}</p>
                 </div>
                 <span class="flex items-center gap-2 shrink-0">
                   ${verschil === null ? '' : Math.abs(verschil) < 0.01
@@ -3514,8 +3584,11 @@
             'De app laat per periode en per jaar zien hoeveel je opbouwt. De CAO rekent met periode 5 tot en met periode 4 van het volgende jaar.'
           ])}
           ${art('text-emerald-300', 'Pilotrooster nieuwe roostersystematiek', state.settings.pilotRegels ? 'Pilot · aan' : 'Pilot · uit', [
-            `${b(`Boven je contracturen (${t.pilotFmt}%):`)} over ieder uur dat je in een periode meer werkt dan je contracturen. Geldt voor full-timers en part-timers.`,
+            state.settings.tienProcent === 'contract'
+              ? `${b(`Boven je contracturen (${t.pilotFmt}%):`)} over ieder uur dat je in een periode meer werkt dan je contracturen. Geldt voor full-timers en part-timers.`
+              : `${b(`Flex- en meerwerk (${t.pilotFmt}%):`)} over uren buiten je gepubliceerde rooster: een extra dienst, of een dienst die is verlengd of verschoven. Kies bij de dienst "Extra dienst" of vul de verlengde uren in. Gewone uren boven je contract zonder zo'n wijziging krijgen geen toeslag (art. 43 pilot). Instellen bij Algemeen.`,
             `${b(`Roostervrije dag (${t.pilotRoostervrij}%):`)} over elk uur dat je op een roostervrije dag werkt, ook als je nog onder je contracturen zit. Kies bij de dienst "Roostervrije dag". Deze uren krijgen niet nog eens de ${t.pilotFmt}%.`,
+            `${b('Wachtdag:')} de eerste dag van een ziekmelding wordt niet betaald${state.settings.wachtdag ? '' : ' (staat nu uit bij Instellingen → Algemeen)'}; daarna ${tariefVoor(todayISO()).ziektePct}% van je loon.`,
             `${b('Vervallen in de pilot:')} de overwerktoeslag vanaf 152 uur en de verschuivingstoeslag. Je werkt nooit verplicht meer dan je contracturen.`,
             `${b('Aan/uit:')} Instellingen → Algemeen → Pilotrooster-regels (nu ${state.settings.pilotRegels ? 'aan' : 'uit'}).`,
             `${b('Periodes:')} ${state.settings.periodeModus === 'eigen' ? 'elke 28 dagen vanaf je eigen startdatum.' : 'standaard Beveiligingsbranche: periode 1 t/m 13 = week 1–4, 5–8, … 49–52. In een jaar met 53 weken is week 53 periode 14 (één week; contracturen en overwerkgrens tellen dan voor een kwart).'}`
@@ -3694,6 +3767,8 @@
           s.minurenDoorbetalen = fd.get('minurenDoorbetalen') === 'on';
           s.pilotRegels = fd.get('pilotRegels') === 'on';
           s.autoBevestigen = fd.get('autoBevestigen') === 'on';
+          s.wachtdag = fd.get('wachtdag') === 'on';
+          if (fd.get('tienProcent')) s.tienProcent = fd.get('tienProcent') === 'contract' ? 'contract' : 'buiten';
           viewPeriod = currentPeriodIndex();
           saveState(); render(); showToast('Instellingen opgeslagen.', 'success');
         });
@@ -3740,8 +3815,8 @@
           const fd = new FormData(lf);
           const val = (k) => { const v = String(fd.get(k) || '').replace(',', '.').trim(); return v === '' || !Number.isFinite(Number(v)) ? null : Number(v); };
           const start = periodStartFor(viewPeriod);
-          const entry = { bruto: val('bruto'), reiskosten: val('reiskosten') };
-          if (entry.bruto === null && entry.reiskosten === null) delete state.loonstroken[start];
+          const entry = { bruto: val('bruto'), reiskosten: val('reiskosten'), bonus: val('bonus'), netto: val('netto') };
+          if (Object.values(entry).every((v) => v === null)) delete state.loonstroken[start];
           else state.loonstroken[start] = entry;
           saveState(); render(); showToast('Loonstrook opgeslagen.', 'success');
         });
@@ -3802,6 +3877,7 @@
             soort,
             verschuiving: String(fd.get('verschuiving') || 'geen'),
             gepland: fd.get('gepland') === 'on',
+            buitenRoosterUren: Math.max(0, Number(String(fd.get('buitenRoosterUren') || '0').replace(',', '.')) || 0),
             locatie: String(fd.get('locatie') || '').trim(),
             notitie: String(fd.get('notitie') || '').trim()
           };
@@ -3833,7 +3909,13 @@
           form.elements.pilotStatus.disabled = !dienst;
           form.elements.verschuiving.disabled = !dienst;
           if (!dienst) { form.elements.pilotStatus.value = 'Regulier'; form.elements.verschuiving.value = 'geen'; }
+          toonBuitenVeld();
         });
+        const toonBuitenVeld = () => {
+          const veld = document.getElementById('buiten-rooster-veld');
+          if (veld) veld.classList.toggle('hidden', !(form.elements.soort.value === 'dienst' && form.elements.pilotStatus.value === 'Regulier'));
+        };
+        form.elements.pilotStatus.addEventListener('change', toonBuitenVeld);
         form.elements.gepland.addEventListener('change', () => { geplandAangeraakt = true; });
         const datumInput = form.elements.datum;
         datumInput.addEventListener('input', () => {
