@@ -61,34 +61,34 @@
     #app-nav { padding-bottom: calc(0.5rem + env(safe-area-inset-bottom, 0px)); }
     #main-content { padding-bottom: calc(7rem + env(safe-area-inset-bottom, 0px)); }
 
-    /* ===== Opstartscherm: schild tekent zich, vinkje, tekst, wegvagen (± 1,6 s) ===== */
+    /* ===== Opstartscherm: logo wordt geschreven, tekst komt op, blijft even staan, vaagt weg (± 3,1 s) ===== */
     #splash {
       position: fixed; inset: 0; z-index: 100;
       display: flex; flex-direction: column; align-items: center; justify-content: center;
       background: radial-gradient(circle at 50% 42%, #0c2440 0%, #070d19 62%);
-      transition: opacity 300ms ease, transform 300ms ease;
+      transition: opacity 450ms ease, transform 450ms ease;
       -webkit-user-select: none; user-select: none;
     }
     #splash.splash-uit { opacity: 0; transform: scale(1.03); pointer-events: none; }
-    #splash .splash-logo { position: relative; height: 140px; width: 123px; animation: splash-pop 280ms ease-out 720ms both; }
+    #splash .splash-logo { position: relative; height: 140px; width: 123px; animation: splash-pop 420ms ease-out 1100ms both; }
     #splash .splash-gloed {
       position: absolute; inset: -34px; border-radius: 9999px;
       background: radial-gradient(circle, rgba(56,189,248,0.45) 0%, rgba(56,189,248,0) 65%);
-      opacity: 0; animation: splash-gloed 700ms ease-out 680ms both;
+      opacity: 0; animation: splash-gloed 1000ms ease-out 1050ms both;
     }
     #splash svg { position: relative; width: 100%; height: 100%; overflow: visible; color: #38bdf8; }
     /* Het vinkje wordt van links naar rechts "geschreven" */
     #splash .splash-vinkje {
       clip-path: inset(0 100% 0 0);
-      animation: splash-schrijf 620ms cubic-bezier(.65,0,.35,1) 80ms forwards;
+      animation: splash-schrijf 950ms cubic-bezier(.65,0,.35,1) 150ms forwards;
     }
     #splash .splash-titel {
       margin-top: 26px; font-size: 26px; font-weight: 800; letter-spacing: -0.01em; color: #fff;
-      opacity: 0; animation: splash-op 420ms ease-out 720ms both;
+      opacity: 0; animation: splash-op 600ms ease-out 1150ms both;
     }
     #splash .splash-sub {
       margin-top: 6px; font-size: 13px; font-weight: 500; color: #7dd3fc; letter-spacing: 0.02em;
-      opacity: 0; animation: splash-op 420ms ease-out 860ms both;
+      opacity: 0; animation: splash-op 600ms ease-out 1400ms both;
     }
     @keyframes splash-schrijf { to { clip-path: inset(0 0 0 0); } }
     @keyframes splash-pop { 0% { transform: scale(1); } 45% { transform: scale(1.09); } 100% { transform: scale(1); } }
@@ -131,7 +131,7 @@
     #main-content.tab-in .donut { transform-origin: center; animation: donut-in 750ms cubic-bezier(.2,.7,.3,1) 120ms both; }
     @keyframes modal-in { from { opacity: 0; transform: translateY(12px) scale(.97); } }
     #modal-backdrop.flex #modal-card { animation: modal-in 220ms cubic-bezier(.2,.7,.3,1) both; }
-    html.geen-animatie *, html.geen-animatie *::before, html.geen-animatie *::after { animation: none !important; transition: none !important; }
+    html.geen-animatie #app *, html.geen-animatie #toast-container *, html.geen-animatie #modal-card { animation: none !important; transition: none !important; }
     @media (prefers-reduced-motion: reduce) {
       #main-content *, #toast-container *, #modal-card { animation: none !important; }
     }
@@ -3689,7 +3689,7 @@
         if (el.dataset.weg) return;
         el.dataset.weg = '1';
         el.classList.add('splash-uit');
-        setTimeout(() => el.remove(), 320);
+        setTimeout(() => el.remove(), 470);
       }, delay);
     }
 
@@ -3721,7 +3721,7 @@
       if (splash) {
         const kort = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
         splash.addEventListener('click', () => hideSplash(0));
-        hideSplash(kort ? 400 : 1350);
+        hideSplash(kort ? 400 : 2700);
       }
     });
   </script>
