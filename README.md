@@ -1,4 +1,4 @@
-# Uren & Toeslagen (web-app)
+# BoulBar (web-app)
 
 Web-app voor iPhone: open de GitHub Pages-link in Safari en kies **Delen → Zet op beginscherm**.
 
