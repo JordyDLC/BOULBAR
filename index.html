@@ -1823,7 +1823,10 @@
           <button type="button" id="welkom-loon-btn" class="w-full ${BTN_SECONDARY}">Zelf invullen</button>
           <button type="button" id="welkom-import-btn" class="w-full ${BTN_SECONDARY}">Ik heb een back-up: terugzetten</button>
           <p class="text-[11px] text-slate-500">De toeslagpercentages uit de cao staan al klaar; die kun je later aanpassen.</p>
-        </section>`;
+        </section>
+        <p class="px-1 pt-1 text-xs font-semibold text-slate-400">Stap 2 (optioneel): koppel je rooster, dan staan je diensten er meteen in.</p>
+        ${renderRoosterLinkKaart()}
+        ${state.settings.roosterLink && state.shifts.length ? `<p class="px-1 text-[11px] text-emerald-300">${state.shifts.length} dienst${state.shifts.length === 1 ? '' : 'en'} uit je rooster staan klaar. Stel nu je loon in (stap 1), dan zie je meteen wat je verdient.</p>` : ''}`;
     }
 
     function renderPeriodNav({ withSettings }) {
