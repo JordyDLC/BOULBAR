@@ -214,11 +214,12 @@
           </svg>
           <span class="text-xs font-semibold">Jaar</span>
         </button>
-        <button type="button" data-tab="spelregels" class="nav-btn flex flex-col items-center justify-center py-2 px-2 rounded-2xl transition-all touch-manipulation min-h-[56px]">
+        <button type="button" data-tab="instellingen" class="nav-btn flex flex-col items-center justify-center py-2 px-1 rounded-2xl transition-all touch-manipulation min-h-[56px]">
           <svg class="w-5 h-5 mb-1" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
+            <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
           </svg>
-          <span class="text-xs font-semibold">Spelregels</span>
+          <span class="text-xs font-semibold">Instellingen</span>
         </button>
       </div>
     </nav>
@@ -813,7 +814,7 @@
     let state = loadState();
     let activeTab = 'overzicht';
     let editingShiftId = null;
-    let settingsSection = null;     // null | 'tarieven' | 'algemeen' | 'herinnering' | 'sjablonen'
+    let settingsSection = 'tarieven'; // 'tarieven' | 'algemeen' | 'herinnering' | 'sjablonen' | 'weergave' | 'spelregels'
     let editingTariefIdx = state.settings.tarieven.length - 1;
     let weekFilter = 'alle';
     let viewPeriod = currentPeriodIndex();
@@ -1607,12 +1608,13 @@
       if (activeTab === 'overzicht') main.innerHTML = renderOverzichtTab();
       else if (activeTab === 'uren') main.innerHTML = renderUrenTab();
       else if (activeTab === 'jaar') main.innerHTML = renderJaarTab();
-      else main.innerHTML = renderSpelregelsTab();
+      else main.innerHTML = renderInstellingenTab();
       attachCommonEvents();
       if (activeTab === 'overzicht') attachOverzichtEvents();
       if (activeTab === 'uren') attachUrenEvents();
       if (activeTab === 'jaar') attachJaarEvents();
-      const sleutel = `${activeTab}|${viewPeriod}|${viewYear}|${editingShiftId ? 'b' : ''}|${importState ? 'i' : ''}`;
+      if (activeTab === 'instellingen') attachOverzichtEvents();
+      const sleutel = `${activeTab}|${activeTab === 'instellingen' ? settingsSection : ''}|${viewPeriod}|${viewYear}|${editingShiftId ? 'b' : ''}|${importState ? 'i' : ''}`;
       if (sleutel !== laatsteWeergave) {
         laatsteWeergave = sleutel;
         main.classList.remove('tab-in');
@@ -1720,8 +1722,7 @@
       const lopend = lopendSaldo(viewPeriod);
       const nietGewerkt = sum.verlofUren + sum.vakantieUren + sum.ziekUren;
 
-      let html = renderPeriodNav({ withSettings: true });
-      if (settingsSection) html += renderSettings();
+      let html = renderPeriodNav({ withSettings: false });
       html += renderBanners();
 
       if (sum.shifts.length === 0) {
@@ -2088,28 +2089,32 @@
         ['algemeen', 'Algemeen'],
         ['herinnering', NATIVE ? 'Meldingen & slot' : 'Meldingen'],
         ['sjablonen', 'Snelknoppen'],
-        ['weergave', 'Weergave & locaties']
+        ['weergave', 'Weergave & locaties'],
+        ['spelregels', 'Handleiding']
       ];
       let body = '';
       if (settingsSection === 'tarieven') body = renderTarievenForm();
       else if (settingsSection === 'algemeen') body = renderAlgemeenForm();
       else if (settingsSection === 'herinnering') body = renderHerinneringForm();
       else if (settingsSection === 'weergave') body = renderWeergaveForm();
+      else if (settingsSection === 'spelregels') body = '';
       else body = renderSjablonenBeheer();
       return `
-        <section class="rounded-3xl bg-slate900 border border-sky-500/30 p-4 space-y-4 shadow-xl" id="settings-panel">
-          <div class="flex items-center justify-between">
-            <h2 class="text-sm font-bold text-sky-300">Instellingen</h2>
-            <button type="button" id="close-settings-btn" class="text-xs text-slate-400 hover:text-white px-2 py-1">Sluiten</button>
-          </div>
+        <section class="rounded-3xl bg-slate900 border border-slate-800 p-4 space-y-4 shadow-lg" id="settings-panel">
+          <h2 class="text-base font-bold text-white">Instellingen</h2>
           <div class="grid grid-cols-2 gap-1.5">
             ${tabs.map(([key, label]) => `
-            <button type="button" data-settings="${key}" class="settings-tab-btn ${key === 'weergave' ? 'col-span-2' : ''} py-2 px-2 rounded-2xl text-xs font-semibold border transition touch-manipulation min-h-[40px] ${
+            <button type="button" data-settings="${key}" class="settings-tab-btn py-2 px-2 rounded-2xl text-xs font-semibold border transition touch-manipulation min-h-[40px] ${
               settingsSection === key ? 'bg-sky-500/20 text-sky-200 border-sky-400/40' : 'bg-slate-950/60 text-slate-400 border-slate-800 hover:text-slate-200'
             }">${label}</button>`).join('')}
           </div>
           ${body}
         </section>`;
+    }
+
+    function renderInstellingenTab() {
+      if (!settingsSection) settingsSection = 'tarieven';
+      return renderSettings() + (settingsSection === 'spelregels' ? renderSpelregelsTab() : '');
     }
 
     function numField(label, name, value, step, extraCls = '') {
@@ -3042,8 +3047,6 @@
     }
 
     function attachOverzichtEvents() {
-      on('#toggle-settings-btn', 'click', () => { settingsSection = settingsSection ? null : 'tarieven'; render(); });
-      on('#close-settings-btn', 'click', () => { settingsSection = null; render(); });
       on('.settings-tab-btn', 'click', (e) => { settingsSection = e.currentTarget.dataset.settings; render(); });
       on('.thema-btn', 'click', (e) => {
         state.settings.thema = e.currentTarget.dataset.thema;
@@ -3276,7 +3279,7 @@
         showToast(`${sj.naam}: ${sj.start}–${sj.eind} ingevuld.`, 'info');
       });
       on('#manage-sj-btn', 'click', () => {
-        activeTab = 'overzicht';
+        activeTab = 'instellingen';
         settingsSection = 'sjablonen';
         render();
         const el = document.getElementById('settings-panel');
