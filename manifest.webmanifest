@@ -1,7 +1,7 @@
 {
-  "name": "BoulBar",
-  "short_name": "BoulBar",
-  "description": "BoulBar: diensten, toeslagen en vakantie-uren voor beveiligers (CAO Particuliere Beveiliging)",
+  "name": "BOULBAR",
+  "short_name": "BOULBAR",
+  "description": "BOULBAR: diensten, toeslagen en vakantie-uren voor beveiligers (CAO Particuliere Beveiliging)",
   "lang": "nl",
   "start_url": "./index.html",
   "scope": "./",
