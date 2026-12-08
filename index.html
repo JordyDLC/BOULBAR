@@ -267,7 +267,7 @@
 
   <!-- Verborgen bestandskiezer voor het terugzetten van een back-up -->
   <input type="file" id="import-file-input" accept=".json,application/json" class="hidden" />
-  <input type="file" id="rooster-file-input" accept="application/pdf,.pdf" class="hidden" />
+  <input type="file" id="rooster-file-input" accept="application/pdf,.pdf,.ics,text/calendar" class="hidden" />
 
   <script>
     /**
@@ -529,6 +529,9 @@
         tekstGrootte: 'normaal',         // 'klein' | 'normaal' | 'groot'
         trillen: true,                   // korte trilling bij opslaan/verwijderen (Android)
         autoBevestigen: true,            // geplande diensten tellen vanzelf mee zodra ze voorbij zijn
+        roosterLink: '',                 // agendalink (.ics) van het rooster, bijv. ESS/ORTEC
+        roosterSyncAt: 0,                // laatste keer opgehaald (ms)
+        roosterFout: '',                 // '' | 'cors' | foutmelding
         urenWeergave: 'lijst',           // 'lijst' | 'kalender'
         locatieKleuren: {}               // { "Objectnaam": kleurnummer }
       };
@@ -779,6 +782,8 @@
         verschuiving: soort === 'dienst' && has(VERSCHUIVINGEN, String(raw.verschuiving)) ? String(raw.verschuiving) : 'geen',
         gepland: raw.gepland === true,
         locatie: String(raw.locatie || '').replace(/\s+/g, ' ').trim().slice(0, 40),
+        icsUid: String(raw.icsUid || '').slice(0, 600),          // koppeling met de dienst in de rooster-link
+        icsHandmatig: raw.icsHandmatig === true,                 // zelf aangepast: tijden niet meer overschrijven
         notitie: String(raw.notitie || '')
       };
     }
@@ -852,6 +857,9 @@
         tekstGrootte: ['klein', 'normaal', 'groot'].includes(ps.tekstGrootte) ? ps.tekstGrootte : 'normaal',
         trillen: ps.trillen !== false,
         autoBevestigen: ps.autoBevestigen !== false,
+        roosterLink: /^(https|webcal):\/\//i.test(String(ps.roosterLink || '')) ? String(ps.roosterLink).trim().slice(0, 600) : '',
+        roosterSyncAt: Number(ps.roosterSyncAt) || 0,
+        roosterFout: String(ps.roosterFout || '').slice(0, 200),
         urenWeergave: ps.urenWeergave === 'kalender' ? 'kalender' : 'lijst',
         locatieKleuren: {}
       };
@@ -1809,6 +1817,18 @@
           <button type="button" class="remove-demo-btn shrink-0 py-2 px-3 rounded-2xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/40 text-amber-100 text-xs font-semibold transition touch-manipulation min-h-[40px]">Verwijderen</button>
         </section>`;
       }
+      roosterWeg = roosterWeg.filter((id) => state.shifts.some((x) => x.id === id));
+      if (roosterWeg.length) {
+        const lijst = roosterWeg.map((id) => state.shifts.find((x) => x.id === id)).sort((a, b) => a.datum.localeCompare(b.datum));
+        html += `
+        <section id="rooster-weg-banner" class="rounded-3xl bg-amber-950/40 border border-amber-500/30 p-4 space-y-2.5">
+          <p class="text-xs text-amber-200 leading-relaxed"><strong>${lijst.length} dienst${lijst.length === 1 ? ' staat' : 'en staan'} niet meer in je rooster:</strong> ${lijst.map((x) => `${formatDutchDate(x.datum)} ${x.startTijd}–${x.eindTijd}`).join(', ')}.</p>
+          <div class="grid grid-cols-2 gap-2">
+            <button type="button" class="rooster-weg-ja py-2 rounded-2xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/40 text-amber-100 text-xs font-semibold touch-manipulation min-h-[40px]">Verwijderen</button>
+            <button type="button" class="rooster-weg-nee py-2 rounded-2xl bg-slate-800 border border-slate-700 text-slate-200 text-xs font-semibold touch-manipulation min-h-[40px]">Behouden</button>
+          </div>
+        </section>`;
+      }
       const now = Date.now();
       const teBevestigen = state.shifts.filter((s) => s.gepland && shiftEndDate(s).getTime() <= now);
       if (teBevestigen.length) {
@@ -2679,6 +2699,217 @@
       return { rows, periode };
     }
 
+    // ----- Rooster uit een agendalink of .ics-bestand (bijv. ESS / ORTEC) -----
+    function icsNaarDatum(p) {
+      if (!p) return null;
+      const v = p.waarde.trim();
+      let m = v.match(/^(\d{4})(\d{2})(\d{2})$/);
+      if (m) return { datum: new Date(+m[1], m[2] - 1, +m[3]), heleDag: true };
+      m = v.match(/^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})?(Z)?$/);
+      if (!m) return null;
+      // Met Z = UTC; zonder Z (of met TZID) = Nederlandse tijd
+      const d = m[7] ? new Date(Date.UTC(+m[1], m[2] - 1, +m[3], +m[4], +m[5])) : new Date(+m[1], m[2] - 1, +m[3], +m[4], +m[5]);
+      return { datum: d, heleDag: false };
+    }
+    function parseIcs(tekst) {
+      const regels = String(tekst).replace(/\r?\n[ \t]/g, '').split(/\r?\n/);
+      const events = [];
+      let cur = null;
+      for (const r of regels) {
+        if (r === 'BEGIN:VEVENT') cur = {};
+        else if (r === 'END:VEVENT') { if (cur) events.push(cur); cur = null; }
+        else if (cur) {
+          const i = r.indexOf(':');
+          if (i < 0) continue;
+          cur[r.slice(0, i).split(';')[0].toUpperCase()] = { waarde: r.slice(i + 1) };
+        }
+      }
+      const tekstVan = (p) => (p ? p.waarde.replace(/\\n/gi, ' ').replace(/\\([,;\\])/g, '$1').trim() : '');
+      return events.map((e) => {
+        const b = icsNaarDatum(e.DTSTART);
+        const t = icsNaarDatum(e.DTEND);
+        if (!b) return null;
+        return { uid: tekstVan(e.UID), start: b.datum, heleDag: b.heleDag, eind: t ? t.datum : null, summary: tekstVan(e.SUMMARY), status: tekstVan(e.STATUS).toUpperCase() };
+      }).filter((e) => e && e.status !== 'CANCELLED');
+    }
+    function schoonRoosterNaam(t) {
+      return String(t || '')
+        .replace(/[^\p{L}\p{N}\s().,&/+'-]/gu, '')
+        .replace(/\s*\((ma|di|wo|do|vr|za|zo|vrij|maandag|dinsdag|woensdag|donderdag|vrijdag|zaterdag|zondag)[^)]*\)\s*$/i, '')
+        .replace(/\s+/g, ' ').trim();
+    }
+    function icsNaarRijen(events) {
+      const tijd = (d) => `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+      const items = events.filter((e) => !e.heleDag && e.eind && e.eind > e.start).sort((a, b) => a.start - b.start);
+      const rows = [];
+      let vorigeEind = null, vorigeBegin = null;
+      for (const e of items) {
+        const naam = schoonRoosterNaam(e.summary);
+        const soort = soortUitTekst(e.summary);
+        const vorige = rows[rows.length - 1];
+        // Aansluitende stukken (bijv. 22:00-23:00 + 23:00-07:00) worden één dienst
+        if (vorige && vorigeEind && vorigeEind.getTime() === e.start.getTime() && vorige.soort === soort && e.eind - vorigeBegin <= 16 * 3600000) {
+          vorige.eindTijd = tijd(e.eind);
+          vorige.icsUid += `+${e.uid}`;
+          if (soort === 'dienst' && naam && !vorige.locatie.split(' + ').includes(naam)) vorige.locatie = vorige.locatie ? `${vorige.locatie} + ${naam}` : naam;
+          vorige.samengevoegd = true;
+          vorigeEind = e.eind;
+          continue;
+        }
+        rows.push({
+          datum: formatDateISO(e.start), startTijd: tijd(e.start), eindTijd: tijd(e.eind), soort,
+          locatie: soort === 'dienst' ? naam : '', notitie: soort === 'dienst' ? '' : naam, vtype: '', samengevoegd: false, icsUid: e.uid
+        });
+        vorigeBegin = e.start;
+        vorigeEind = e.eind;
+      }
+      rows.forEach((r) => { r.locatie = r.locatie.slice(0, 40); });
+      return rows;
+    }
+
+    let roosterWeg = [];   // diensten die uit de rooster-link verdwenen zijn (wachten op jouw keuze)
+    function verwerkRooster(rows) {
+      const vandaag = todayISO();
+      const res = { nieuw: 0, gewijzigd: 0, weg: [] };
+      const gezien = new Set();
+      for (const r of rows) {
+        const uids = r.icsUid.split('+').filter(Boolean);
+        let x = state.shifts.find((y) => y.icsUid && y.icsUid.split('+').some((u) => uids.includes(u)));
+        if (!x) x = state.shifts.find((y) => !y.icsUid && y.datum === r.datum && y.startTijd === r.startTijd && !gezien.has(y.id));
+        if (x) {
+          gezien.add(x.id);
+          const anders = x.datum !== r.datum || x.startTijd !== r.startTijd || x.eindTijd !== r.eindTijd;
+          if (anders && !x.icsHandmatig && (x.gepland || x.datum >= vandaag)) {
+            x.datum = r.datum; x.startTijd = r.startTijd; x.eindTijd = r.eindTijd;
+            if (shiftEndDate(x).getTime() > Date.now()) x.gepland = true;
+            res.gewijzigd += 1;
+          }
+          x.icsUid = r.icsUid;
+          if (!x.locatie && r.locatie) x.locatie = r.locatie.slice(0, 40);
+        } else {
+          const n = normalizeShift({
+            id: newId('shift'), datum: r.datum, startTijd: r.startTijd, eindTijd: r.eindTijd,
+            pauzeMinuten: standaardPauze(r, state.settings.standaardPauze), feestdag: 'auto', pilotStatus: 'Regulier',
+            soort: r.soort, verschuiving: 'geen', gepland: true, locatie: r.locatie, notitie: r.notitie, icsUid: r.icsUid
+          });
+          state.shifts.push(n);
+          gezien.add(n.id);
+          res.nieuw += 1;
+        }
+      }
+      if (rows.length) {
+        const data = rows.map((r) => r.datum).sort();
+        res.weg = state.shifts.filter((y) => y.icsUid && !gezien.has(y.id) && y.datum >= vandaag && y.datum >= data[0] && y.datum <= data[data.length - 1]).map((y) => y.id);
+      }
+      roosterWeg = res.weg;
+      saveState();
+      return res;
+    }
+
+    const fetchWachtrij = {};
+    window.__fetchKlaar = (id, ok, data) => {
+      const w = fetchWachtrij[id];
+      if (!w) return;
+      delete fetchWachtrij[id];
+      if (ok) {
+        try { w.res(new TextDecoder().decode(Uint8Array.from(atob(data), (c) => c.charCodeAt(0)))); } catch (e) { w.rej(e); }
+      } else w.rej(new Error(data || 'Ophalen mislukt'));
+    };
+    function haalRoosterOp(url) {
+      const link = String(url).trim().replace(/^webcal:/i, 'https:');
+      if (NATIVE && typeof window.AndroidBridge.fetchText === 'function') {
+        return new Promise((res, rej) => {
+          const id = `f${Date.now()}${Math.random().toString(36).slice(2)}`;
+          fetchWachtrij[id] = { res, rej };
+          window.AndroidBridge.fetchText(id, link);
+          setTimeout(() => { if (fetchWachtrij[id]) { delete fetchWachtrij[id]; rej(new Error('Geen antwoord (time-out)')); } }, 25000);
+        });
+      }
+      return fetch(link, { cache: 'no-store' }).then((r) => {
+        if (!r.ok) throw new Error(`De server gaf fout ${r.status}`);
+        return r.text();
+      }).catch((err) => {
+        // Een web-app mag sommige links niet zelf ophalen (beveiliging van de browser)
+        if (err instanceof TypeError) { const e = new Error('cors'); e.cors = true; throw e; }
+        throw err;
+      });
+    }
+
+    let roosterBezig = false;
+    async function syncRoosterLink(stil = false) {
+      const url = state.settings.roosterLink;
+      if (!url || roosterBezig) return null;
+      roosterBezig = true;
+      try {
+        const tekst = await haalRoosterOp(url);
+        if (!/BEGIN:VCALENDAR/.test(tekst)) throw new Error('Deze link geeft geen agenda (.ics) terug');
+        const res = verwerkRooster(icsNaarRijen(parseIcs(tekst)));
+        state.settings.roosterSyncAt = Date.now();
+        state.settings.roosterFout = '';
+        saveState();
+        const iets = res.nieuw || res.gewijzigd || res.weg.length;
+        if (!stil || iets) {
+          if (!(activeTab === 'uren' && editingShiftId)) render();
+          const delen = [res.nieuw ? `${res.nieuw} nieuw` : '', res.gewijzigd ? `${res.gewijzigd} gewijzigd` : ''].filter(Boolean);
+          showToast(delen.length ? `Rooster bijgewerkt: ${delen.join(', ')}.` : (res.weg.length ? 'Rooster bijgewerkt.' : 'Rooster is al up-to-date.'), 'success');
+        }
+        return res;
+      } catch (err) {
+        state.settings.roosterFout = err && err.cors ? 'cors' : String((err && err.message) || 'Ophalen mislukt').slice(0, 200);
+        saveState();
+        if (!stil) {
+          render();
+          showToast(err && err.cors ? 'Deze link kan de web-app niet zelf ophalen. Zie de uitleg bij Rooster-link.' : `Rooster ophalen mislukt: ${state.settings.roosterFout}`, 'error');
+        }
+        return null;
+      } finally {
+        roosterBezig = false;
+      }
+    }
+    function roosterAutoSync() {
+      if (state.settings.roosterLink && Date.now() - state.settings.roosterSyncAt > 10 * 60000) syncRoosterLink(true);
+    }
+
+    function renderRoosterLinkKaart() {
+      const st = state.settings;
+      if (!st.roosterLink) {
+        return `
+        <section id="rooster-link-kaart" class="${CARD} space-y-2.5">
+          <div class="flex items-start gap-3">
+            <span class="w-10 h-10 shrink-0 rounded-2xl bg-sky-500/20 border border-sky-400/30 flex items-center justify-center text-sky-300">${icoon('kalender', 'w-5 h-5')}</span>
+            <span><span class="block text-sm font-bold text-white">Rooster-link koppelen</span><span class="block text-[11px] text-slate-400">Plak de agendalink van je rooster (bijv. uit ESS). De app haalt je diensten dan zelf op en houdt ze bij.</span></span>
+          </div>
+          <div class="flex gap-2">
+            <input id="rooster-link-input" type="url" inputmode="url" autocomplete="off" placeholder="https://…/calendar.ics" class="${INPUT} px-3 min-w-0 placeholder:text-slate-500" />
+            <button type="button" id="rooster-link-btn" class="shrink-0 px-4 rounded-2xl bg-sky-400 hover:bg-sky-300 text-slate-950 text-sm font-bold touch-manipulation">Koppelen</button>
+          </div>
+        </section>`;
+      }
+      let host = '';
+      try { host = new URL(st.roosterLink.replace(/^webcal:/i, 'https:')).hostname; } catch (e) { host = 'agendalink'; }
+      const wanneer = st.roosterSyncAt ? new Date(st.roosterSyncAt) : null;
+      const wanneerTekst = wanneer ? `${wanneer.toISOString().slice(0, 10) === new Date().toISOString().slice(0, 10) ? 'vandaag' : formatShortDate(formatDateISO(wanneer))} om ${pad2(wanneer.getHours())}:${pad2(wanneer.getMinutes())}` : 'nog niet';
+      const cors = st.roosterFout === 'cors';
+      return `
+        <section id="rooster-link-kaart" class="${CARD} space-y-2.5">
+          <div class="flex items-center gap-3">
+            <span class="w-10 h-10 shrink-0 rounded-2xl ${st.roosterFout ? 'bg-amber-500/20 border-amber-400/40 text-amber-300' : 'bg-emerald-500/15 border-emerald-400/30 text-emerald-300'} border flex items-center justify-center">${icoon(st.roosterFout ? 'let' : 'vink', 'w-5 h-5', 2.2)}</span>
+            <span class="min-w-0 flex-1"><span class="block text-sm font-bold text-white">Rooster-link gekoppeld</span>
+              <span class="block text-[11px] text-slate-400 truncate">${escapeHtml(host)} · bijgewerkt ${wanneerTekst}</span></span>
+          </div>
+          ${cors ? `
+          <div class="rounded-2xl bg-amber-500/10 border border-amber-400/30 px-3 py-2.5 text-[11px] text-amber-200 leading-relaxed space-y-1.5">
+            <p><strong>Je iPhone mag deze link niet zelf ophalen</strong> (de server van je rooster staat dat niet toe voor web-apps).</p>
+            <p>Zo kan het wel: tik op <strong>Link openen</strong>, kies in Safari <strong>Deel → Bewaar in Bestanden</strong>, en importeer dat bestand hierboven met <strong>Rooster importeren</strong>.</p>
+          </div>` : st.roosterFout ? `<p class="text-[11px] text-amber-300">Laatste poging mislukt: ${escapeHtml(st.roosterFout)}</p>` : ''}
+          <div class="grid ${cors ? 'grid-cols-3' : 'grid-cols-2'} gap-2">
+            ${cors ? `<a href="${escapeHtml(st.roosterLink.replace(/^webcal:/i, 'https:'))}" target="_blank" rel="noopener" class="py-2.5 rounded-2xl bg-sky-400 text-slate-950 text-xs font-bold text-center touch-manipulation">Link openen</a>` : ''}
+            <button type="button" id="rooster-sync-btn" class="py-2.5 rounded-2xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-100 text-xs font-semibold touch-manipulation">Nu bijwerken</button>
+            <button type="button" id="rooster-ontkoppel-btn" class="py-2.5 rounded-2xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 text-xs font-semibold touch-manipulation">Ontkoppelen</button>
+          </div>
+        </section>`;
+    }
+
     function standaardPauze(row, pauze) {
       if (!row.startTijd || !row.eindTijd) return 0;
       // Pauze alleen bij diensten langer dan 5,5 uur (Arbeidstijdenwet)
@@ -2702,6 +2933,27 @@
     async function handleRoosterFile(file) {
       if (!file) return;
       showToast('Rooster wordt gelezen…', 'info');
+      if (/\.ics$/i.test(file.name || '') || /calendar/i.test(file.type || '')) {
+        try {
+          const rows = icsNaarRijen(parseIcs(await file.text()));
+          if (!rows.length) { showToast('Geen diensten gevonden in dit agendabestand.', 'error'); return; }
+          const pauze = state.settings.standaardPauze;
+          const prepared = prepareImportRows(rows, pauze).map((r) => {
+            const uids = r.icsUid.split('+');
+            const al = state.shifts.some((y) => y.icsUid && y.icsUid.split('+').some((u) => uids.includes(u)));
+            return al ? { ...r, bestaat: true, gekozen: false } : r;
+          });
+          importState = { rows: prepared, periode: `${formatShortDate(rows[0].datum)} t/m ${formatShortDate(rows[rows.length - 1].datum)}`, gepland: true, pauze };
+          activeTab = 'uren';
+          editingShiftId = null;
+          render();
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        } catch (err) {
+          console.error(err);
+          showToast('Dit agendabestand kon niet gelezen worden.', 'error');
+        }
+        return;
+      }
       try {
         const buffer = await file.arrayBuffer();
         const lines = await pdfToLines(new Uint8Array(buffer));
@@ -2800,7 +3052,7 @@
       on('#import-add-btn', 'click', () => {
         const nieuw = importState.rows.filter((r) => r.gekozen && r.compleet).map((r) => normalizeShift({
           id: newId('shift'), datum: r.datum, startTijd: r.startTijd, eindTijd: r.eindTijd, pauzeMinuten: r.pauzeMinuten,
-          feestdag: 'auto', pilotStatus: 'Regulier', soort: r.soort, verschuiving: 'geen', gepland: importState.gepland, locatie: r.locatie || '', notitie: r.notitie
+          feestdag: 'auto', pilotStatus: 'Regulier', soort: r.soort, verschuiving: 'geen', gepland: importState.gepland, locatie: r.locatie || '', notitie: r.notitie, icsUid: r.icsUid || ''
         }));
         if (nieuw.length === 0) return;
         state.shifts.push(...nieuw);
@@ -2857,8 +3109,9 @@
           <span class="w-10 h-10 shrink-0 rounded-2xl bg-sky-500/20 border border-sky-400/30 flex items-center justify-center text-sky-300">
             <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" /></svg>
           </span>
-          <span><span class="block text-sm font-bold text-white">Rooster importeren (PDF)</span><span class="block text-[11px] text-slate-400">Diensten uit je roosterbestand in één keer toevoegen</span></span>
-        </button>`}
+          <span><span class="block text-sm font-bold text-white">Rooster importeren</span><span class="block text-[11px] text-slate-400">Uit een PDF of agendabestand (.ics), in één keer</span></span>
+        </button>
+        ${renderRoosterLinkKaart()}`}
         ${editing ? '' : renderBanners()}
 
         <form id="shift-form" class="rounded-3xl bg-slate900 border ${editing ? 'border-amber-400/40' : 'border-slate-800'} p-4 space-y-3.5 shadow-lg">
@@ -3308,6 +3561,40 @@
         state.shifts = state.shifts.filter((s) => !String(s.id).startsWith('demo-'));
         saveState(); render(); showToast('Voorbeelddiensten verwijderd.', 'info');
       });
+      on('.rooster-weg-ja', 'click', () => {
+        const n = roosterWeg.length;
+        state.shifts = state.shifts.filter((x) => !roosterWeg.includes(x.id));
+        roosterWeg = [];
+        saveState(); render(); showToast(`${n} dienst${n === 1 ? '' : 'en'} verwijderd.`, 'info');
+      });
+      on('.rooster-weg-nee', 'click', () => {
+        // Behouden: niet meer koppelen aan de rooster-link
+        state.shifts.forEach((x) => { if (roosterWeg.includes(x.id)) { x.icsUid = ''; } });
+        roosterWeg = [];
+        saveState(); render();
+      });
+      on('#rooster-link-btn', 'click', () => {
+        const v = String(document.getElementById('rooster-link-input').value || '').trim();
+        if (!/^(https|webcal):\/\/\S+$/i.test(v)) { showToast('Plak een volledige link die begint met https:// of webcal://', 'error'); return; }
+        state.settings.roosterLink = v;
+        state.settings.roosterSyncAt = 0;
+        state.settings.roosterFout = '';
+        saveState(); render();
+        syncRoosterLink(false);
+      });
+      on('#rooster-sync-btn', 'click', () => syncRoosterLink(false));
+      on('#rooster-ontkoppel-btn', 'click', () => {
+        openConfirmModal({
+          title: 'Rooster-link ontkoppelen?',
+          message: 'De app haalt je rooster dan niet meer op. Je diensten blijven gewoon staan.',
+          confirmLabel: 'Ontkoppelen',
+          onConfirm: () => {
+            state.settings.roosterLink = ''; state.settings.roosterFout = ''; state.settings.roosterSyncAt = 0;
+            roosterWeg = [];
+            saveState(); render(); showToast('Rooster-link ontkoppeld.', 'info');
+          }
+        });
+      });
       on('.confirm-all-btn', 'click', () => {
         const now = Date.now();
         let n = 0;
@@ -3519,7 +3806,11 @@
             notitie: String(fd.get('notitie') || '').trim()
           };
           if (editingShiftId) {
-            const shift = normalizeShift({ ...raw, id: editingShiftId });
+            const oud = state.shifts.find((x) => x.id === editingShiftId) || {};
+            const shift = normalizeShift({
+              ...raw, id: editingShiftId, icsUid: oud.icsUid,
+              icsHandmatig: !!oud.icsUid && (oud.icsHandmatig || oud.datum !== raw.datum || oud.startTijd !== raw.startTijd || oud.eindTijd !== raw.eindTijd)
+            });
             state.shifts = state.shifts.map((x) => (x.id === editingShiftId ? shift : x));
             editingShiftId = null;
             showToast('Bijgewerkt.', 'success');
@@ -3600,7 +3891,7 @@
         if (!bron) return;
         const datum = addDaysISO(bron.datum, 1);
         const kopie = normalizeShift({
-          ...bron, id: newId('shift'), datum,
+          ...bron, id: newId('shift'), datum, icsUid: '', icsHandmatig: false,
           feestdag: bron.feestdag === 'ja' ? 'auto' : bron.feestdag,
           gepland: datum > todayISO() ? true : bron.gepland,
           notitie: String(bron.notitie || '').replace(/\s*\(voorbeeld\)$/, '')
@@ -3720,6 +4011,7 @@
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState !== 'visible') return;
       if (state.settings.thema === 'auto') pasThemaToe();
+      roosterAutoSync();
       const nu = currentPeriodIndex();
       // Alleen opnieuw tekenen als er een nieuwe periode is begonnen, zodat half ingevulde formulieren blijven staan
       if (nu !== lastSeenPeriod) {
@@ -3751,6 +4043,7 @@
       }
       initNavigation();
       render();
+      setTimeout(roosterAutoSync, 1500);
       // Web-app: offline werken en opslag laten bewaren (niet in de Android-app)
       if (!NATIVE && 'serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost') && document.querySelector('link[rel="manifest"]')) {
         const hadVersie = !!navigator.serviceWorker.controller; // eerste bezoek: geen melding
