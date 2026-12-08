@@ -57,7 +57,7 @@
     /* iPhone: ruimte voor notch/statusbalk en thuisbalk (in de Android-app is dit 0) */
     /* Geen kopbalk: inhoud begint onder de statusbalk; op de iPhone een donkere strook achter klok en batterij */
     #main-content { padding-top: calc(1rem + env(safe-area-inset-top, 0px)); }
-    #statusbalk { position: fixed; top: 0; left: 0; right: 0; height: env(safe-area-inset-top, 0px); z-index: 40; background: #070d19; }
+    #statusbalk { position: fixed; top: 0; left: 0; right: 0; height: env(safe-area-inset-top, 0px); z-index: 40; background: var(--app-bg, #070d19); }
     #app-nav { padding-bottom: calc(0.5rem + env(safe-area-inset-bottom, 0px)); }
     #main-content { padding-bottom: calc(7rem + env(safe-area-inset-bottom, 0px)); }
 
@@ -65,7 +65,7 @@
     #splash {
       position: fixed; inset: 0; z-index: 100;
       display: flex; flex-direction: column; align-items: center; justify-content: center;
-      background: radial-gradient(circle at 50% 42%, #0c2440 0%, #070d19 62%);
+      background: radial-gradient(circle at 50% 42%, var(--splash-a, #0c2440) 0%, var(--splash-b, #070d19) 62%);
       transition: opacity 450ms ease, transform 450ms ease;
       -webkit-user-select: none; user-select: none;
     }
@@ -73,10 +73,10 @@
     #splash .splash-logo { position: relative; height: 140px; width: 123px; animation: splash-pop 420ms ease-out 1100ms both; }
     #splash .splash-gloed {
       position: absolute; inset: -34px; border-radius: 9999px;
-      background: radial-gradient(circle, rgba(56,189,248,0.45) 0%, rgba(56,189,248,0) 65%);
+      background: radial-gradient(circle, rgba(var(--logo-rgb, 56,189,248),0.45) 0%, rgba(var(--logo-rgb, 56,189,248),0) 65%);
       opacity: 0; animation: splash-gloed 1000ms ease-out 1050ms both;
     }
-    #splash svg { position: relative; width: 100%; height: 100%; overflow: visible; color: #38bdf8; }
+    #splash svg { position: relative; width: 100%; height: 100%; overflow: visible; color: var(--logo, #38bdf8); }
     /* Het vinkje wordt van links naar rechts "geschreven" */
     #splash .splash-vinkje {
       clip-path: inset(0 100% 0 0);
@@ -87,7 +87,7 @@
       opacity: 0; animation: splash-op 600ms ease-out 1150ms both;
     }
     #splash .splash-sub {
-      margin-top: 6px; font-size: 13px; font-weight: 500; color: #7dd3fc; letter-spacing: 0.02em;
+      margin-top: 6px; font-size: 13px; font-weight: 500; color: var(--logo-sub, #7dd3fc); letter-spacing: 0.02em;
       opacity: 0; animation: splash-op 600ms ease-out 1400ms both;
     }
     @keyframes splash-schrijf { to { clip-path: inset(0 0 0 0); } }
@@ -281,11 +281,12 @@
 
     // ----- Accentkleuren (de CSS per kleur wordt bij het bouwen gemaakt, zie accent.py) -----
     const ACCENTEN = {
-      blauw: { naam: 'Blauw', kleur: '#38bdf8' },
-      groen: { naam: 'Groen', kleur: '#34d399' },
-      paars: { naam: 'Paars', kleur: '#a78bfa' },
-      oranje: { naam: 'Oranje', kleur: '#fb923c' },
-      roze: { naam: 'Roze', kleur: '#f472b6' }
+      blauw: { naam: 'Blauw', kleur: '#38bdf8', donker: '#0284c7' },
+      groen: { naam: 'Groen', kleur: '#34d399', donker: '#059669' },
+      paars: { naam: 'Paars', kleur: '#a78bfa', donker: '#7c3aed' },
+      oranje: { naam: 'Oranje', kleur: '#fb923c', donker: '#ea580c' },
+      roze: { naam: 'Roze', kleur: '#f472b6', donker: '#db2777' },
+      rood: { naam: 'Rood', kleur: '#f87171', donker: '#dc2626' }
     };
 
     // ----- Trillen / tik-feedback -----
@@ -449,11 +450,16 @@
       root.classList.toggle('tekst-klein', state.settings.tekstGrootte === 'klein');
       root.classList.toggle('tekst-groot', state.settings.tekstGrootte === 'groot');
       const meta = document.querySelector('meta[name="theme-color"]');
-      if (meta) meta.setAttribute('content', donker ? '#070d19' : '#eef2f7');
       const cs = document.querySelector('meta[name="color-scheme"]');
       if (cs) cs.setAttribute('content', donker ? 'dark' : 'light');
+      // Achtergrondkleur (met tint van het accent) doorgeven aan de statusbalk en Android
+      const bg = getComputedStyle(document.body).backgroundColor.match(/\d+/g) || [7, 13, 25];
+      const bgHex = `#${bg.slice(0, 3).map((v) => Number(v).toString(16).padStart(2, '0')).join('')}`;
+      if (meta) meta.setAttribute('content', bgHex);
       try {
         if (NATIVE && typeof window.AndroidBridge.setLightBars === 'function') window.AndroidBridge.setLightBars(!donker);
+        if (NATIVE && typeof window.AndroidBridge.setAppBackground === 'function') window.AndroidBridge.setAppBackground(bgHex);
+        if (NATIVE && typeof window.AndroidBridge.setAppIcon === 'function') window.AndroidBridge.setAppIcon(state.settings.accent);
       } catch (e) { /* negeren */ }
     }
 
@@ -1475,14 +1481,16 @@
       const eur = (v) => `€ ${(Number.isFinite(v) ? v : 0).toFixed(2).replace('.', ',').replace(/\B(?=(\d{3})+(?!\d),)/g, '.')}`;
       const uur = (v) => `${(Number.isFinite(v) ? v : 0).toFixed(2).replace('.', ',')} u`;
       const plat = (t) => String(t).replace(/[   ]/g, ' ').replace(/[–—]/g, '-').replace(/−/g, '-').replace(/·/g, '|');
-      const kleur = { inkt: [15, 23, 42], grijs: [100, 116, 139], licht: [241, 245, 249], lijn: [226, 232, 240], blauw: [2, 132, 199], logo: [56, 189, 248], groen: [5, 150, 105], amber: [180, 83, 9] };
+      const acc = ACCENTEN[state.settings.accent] || ACCENTEN.blauw;
+      const rgbVan = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+      const kleur = { inkt: [15, 23, 42], grijs: [100, 116, 139], licht: [241, 245, 249], lijn: [226, 232, 240], blauw: rgbVan(acc.donker), logo: rgbVan(acc.kleur), groen: [5, 150, 105], amber: [180, 83, 9] };
       const tekst = (t, x, y, opt = {}) => {
         doc.setFont('helvetica', opt.vet ? 'bold' : 'normal');
         doc.setFontSize(opt.grootte || 9);
         doc.setTextColor(...(opt.kleur || kleur.inkt));
         doc.text(plat(t), x, y, { align: opt.align || 'left', maxWidth: opt.max });
       };
-      const logo = await logoAlsPng('#38BDF8', 220);
+      const logo = await logoAlsPng(acc.kleur, 220);
 
       // Kop
       const kop = () => {
@@ -1782,7 +1790,6 @@
           <p class="text-xs text-slate-400">${sum.planned.length ? `Er ${sum.planned.length === 1 ? 'staat 1 geplande dienst' : `staan ${sum.planned.length} geplande diensten`} klaar: ${formatHours(sum.geplandUren)} · ${formatEuro(sum.geplandBruto)}.` : 'Registreer je diensten via het tabblad <strong>Uren</strong>.'}</p>
           <div class="flex flex-col gap-2 pt-1">
             <button type="button" class="go-uren-btn ${BTN_PRIMARY}">${sum.planned.length ? 'Naar Uren' : 'Dienst toevoegen'}</button>
-            ${nothing ? `<button type="button" class="load-demo-btn ${BTN_SECONDARY}">Voorbeelddiensten laden</button>` : ''}
           </div>
         </section>`;
     }
@@ -2911,7 +2918,6 @@
               ${illustratie(state.shifts.length === 0 ? 'leeg' : 'zoek')}
               <p class="text-sm font-semibold text-slate-300">Geen registraties in deze weergave</p>
               <p class="text-xs text-slate-400">Voeg hierboven iets toe, of kies een andere week of periode.</p>
-              ${state.shifts.length === 0 ? '<button type="button" class="load-demo-btn py-2.5 px-4 rounded-2xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-semibold transition touch-manipulation min-h-[42px]">Voorbeelddiensten laden</button>' : ''}
             </div>` : list.map((s) => renderShiftCard(s, start)).join('')}
         </section>`}`}`;
     }
