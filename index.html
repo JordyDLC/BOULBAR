@@ -1,0 +1,2811 @@
+<!DOCTYPE html>
+<html lang="nl" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f172a" />
+  <meta name="color-scheme" content="dark" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="Uren" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>Beveiliging Uren & Toeslagen — CAO & Pilotrooster</title>
+    <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
+  <link rel="stylesheet" href="fonts.css" />
+  <link rel="stylesheet" href="app.css" />
+  <style>
+    /* Donkere systeemkiezers (datum, tijd, keuzelijsten) zodat iconen zichtbaar zijn */
+    :root {
+      color-scheme: dark;
+    }
+    * {
+      -webkit-tap-highlight-color: transparent;
+    }
+    html, body {
+      background-color: #070d19;
+      color: #f1f5f9;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      overflow-x: hidden;
+    }
+    input[type="number"],
+    input[type="time"],
+    input[type="date"],
+    input[type="text"],
+    select,
+    textarea {
+      font-size: 16px; /* Voorkomt automatische zoom op mobiele browsers */
+    }
+    input[type="date"]::-webkit-calendar-picker-indicator,
+    input[type="time"]::-webkit-calendar-picker-indicator {
+      filter: invert(0.85);
+      opacity: 0.9;
+    }
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #0f172a;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #334155;
+      border-radius: 9999px;
+    }
+
+    /* iPhone: ruimte voor notch/statusbalk en thuisbalk (in de Android-app is dit 0) */
+    #app-header { padding-top: calc(0.875rem + env(safe-area-inset-top, 0px)); }
+    #app-nav { padding-bottom: calc(0.5rem + env(safe-area-inset-bottom, 0px)); }
+    #main-content { padding-bottom: calc(7rem + env(safe-area-inset-bottom, 0px)); }
+
+    /* ===== Opstartscherm: schild tekent zich, vinkje, tekst, wegvagen (± 1,6 s) ===== */
+    #splash {
+      position: fixed; inset: 0; z-index: 100;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      background: radial-gradient(circle at 50% 42%, #0c2440 0%, #070d19 62%);
+      transition: opacity 300ms ease, transform 300ms ease;
+      -webkit-user-select: none; user-select: none;
+    }
+    #splash.splash-uit { opacity: 0; transform: scale(1.03); pointer-events: none; }
+    #splash .splash-logo { position: relative; width: 112px; height: 112px; animation: splash-pop 260ms ease-out 820ms both; }
+    #splash .splash-gloed {
+      position: absolute; inset: -28px; border-radius: 9999px;
+      background: radial-gradient(circle, rgba(56,189,248,0.45) 0%, rgba(56,189,248,0) 65%);
+      opacity: 0; animation: splash-gloed 700ms ease-out 760ms both;
+    }
+    #splash svg { position: relative; width: 100%; height: 100%; overflow: visible; }
+    #splash .splash-schild {
+      fill: #38bdf8; fill-opacity: 0; stroke: #38bdf8; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round;
+      stroke-dasharray: 1 2; stroke-dashoffset: 1.05;
+      animation: splash-teken 560ms cubic-bezier(.65,0,.35,1) 80ms forwards, splash-vul 400ms ease-out 520ms forwards;
+    }
+    #splash .splash-vink {
+      fill: none; stroke: #e0f2fe; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round;
+      stroke-dasharray: 1 2; stroke-dashoffset: 1.05;
+      animation: splash-teken 260ms cubic-bezier(.3,0,.2,1) 580ms forwards;
+    }
+    #splash .splash-titel {
+      margin-top: 26px; font-size: 26px; font-weight: 800; letter-spacing: -0.01em; color: #fff;
+      opacity: 0; animation: splash-op 420ms ease-out 720ms both;
+    }
+    #splash .splash-sub {
+      margin-top: 6px; font-size: 13px; font-weight: 500; color: #7dd3fc; letter-spacing: 0.02em;
+      opacity: 0; animation: splash-op 420ms ease-out 860ms both;
+    }
+    @keyframes splash-teken { to { stroke-dashoffset: 0; } }
+    @keyframes splash-vul { to { fill-opacity: 0.16; } }
+    @keyframes splash-pop { 0% { transform: scale(1); } 45% { transform: scale(1.09); } 100% { transform: scale(1); } }
+    @keyframes splash-gloed { 0% { opacity: 0; transform: scale(.6); } 50% { opacity: 1; } 100% { opacity: .55; transform: scale(1); } }
+    @keyframes splash-op { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: translateY(0); } }
+    @media (prefers-reduced-motion: reduce) {
+      #splash *, #splash { animation-duration: 1ms !important; animation-delay: 0ms !important; }
+    }
+  </style>
+</head>
+<body class="min-h-screen bg-slate950 text-slate-100 antialiased selection:bg-sky-500/30 selection:text-sky-200">
+  <!-- Opstartscherm (tik om over te slaan) -->
+  <div id="splash" aria-hidden="true">
+    <div class="splash-logo">
+      <div class="splash-gloed"></div>
+      <svg viewBox="0 0 24 24">
+        <path class="splash-schild" pathLength="1" d="M12 3l7 4v5c0 5-3.5 8.5-7 10-3.5-1.5-7-5-7-10V7l7-4z" />
+        <path class="splash-vink" pathLength="1" d="M9.5 12l2 2 3.5-3.5" />
+      </svg>
+    </div>
+    <div class="splash-titel">Uren &amp; Toeslagen</div>
+    <div class="splash-sub">Beveiliging · CAO &amp; Pilotrooster</div>
+  </div>
+
+  <div id="app" class="mx-auto max-w-md min-h-screen flex flex-col bg-slate950 border-x border-slate-800/70 shadow-2xl">
+    <!-- Bovenste app-balk -->
+    <header id="app-header" class="sticky top-0 z-30 bg-slate900/95 backdrop-blur-md border-b border-slate-800 px-4 py-3.5">
+      <div class="flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <div class="w-10 h-10 rounded-2xl bg-gradient-to-br from-sky-500/25 to-blue-600/20 border border-sky-400/30 flex items-center justify-center shrink-0">
+            <svg class="w-5 h-5 text-sky-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 3l7 4v5c0 5-3.5 8.5-7 10-3.5-1.5-7-5-7-10V7l7-4z" />
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9.5 12l2 2 3.5-3.5" />
+            </svg>
+          </div>
+          <div class="min-w-0">
+            <h1 class="text-base font-bold text-white truncate">Beveiliging Uren &amp; Toeslagen</h1>
+            <p class="text-xs text-slate-400 truncate">CAO Beveiliging · 4-wekenperiodes</p>
+          </div>
+        </div>
+        <span id="header-badge" class="shrink-0 text-[11px] font-semibold px-2.5 py-1 rounded-full bg-sky-500/15 text-sky-300 border border-sky-400/25">
+          Pilot 2026
+        </span>
+      </div>
+    </header>
+
+    <!-- Meldingenbanner -->
+    <div id="toast-container" class="px-4 pt-3 empty:pt-0 space-y-2 z-40" aria-live="polite"></div>
+
+    <!-- Hoofdinhoud -->
+    <main id="main-content" class="flex-1 px-4 pt-4 pb-28 space-y-4"></main>
+
+    <!-- Onderste navigatiebalk -->
+    <nav id="app-nav" class="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-md z-30 bg-slate900/95 backdrop-blur-md border-t border-slate-800 px-2 py-2">
+      <div class="grid grid-cols-4 gap-1">
+        <button type="button" data-tab="overzicht" class="nav-btn flex flex-col items-center justify-center py-2 px-2 rounded-2xl transition-all touch-manipulation min-h-[56px]">
+          <svg class="w-5 h-5 mb-1" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z" />
+          </svg>
+          <span class="text-xs font-semibold">Overzicht</span>
+        </button>
+        <button type="button" data-tab="uren" class="nav-btn flex flex-col items-center justify-center py-2 px-2 rounded-2xl transition-all touch-manipulation min-h-[56px]">
+          <svg class="w-5 h-5 mb-1" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+          </svg>
+          <span class="text-xs font-semibold">Uren</span>
+        </button>
+        <button type="button" data-tab="jaar" class="nav-btn flex flex-col items-center justify-center py-2 px-2 rounded-2xl transition-all touch-manipulation min-h-[56px]">
+          <svg class="w-5 h-5 mb-1" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
+          </svg>
+          <span class="text-xs font-semibold">Jaar</span>
+        </button>
+        <button type="button" data-tab="spelregels" class="nav-btn flex flex-col items-center justify-center py-2 px-2 rounded-2xl transition-all touch-manipulation min-h-[56px]">
+          <svg class="w-5 h-5 mb-1" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
+          </svg>
+          <span class="text-xs font-semibold">Spelregels</span>
+        </button>
+      </div>
+    </nav>
+  </div>
+
+  <!-- Bevestigingsvenster -->
+  <div id="modal-backdrop" class="fixed inset-0 z-50 hidden bg-slate-950/80 backdrop-blur-sm items-center justify-center p-4">
+    <div id="modal-card" class="w-full max-w-sm rounded-3xl bg-slate900 border border-slate-700 p-5 shadow-2xl space-y-4">
+      <h3 id="modal-title" class="text-base font-bold text-white"></h3>
+      <p id="modal-message" class="text-sm text-slate-300 leading-relaxed"></p>
+      <div id="modal-actions" class="flex gap-2.5 pt-1"></div>
+    </div>
+  </div>
+
+  <!-- Verborgen bestandskiezer voor het terugzetten van een back-up -->
+  <input type="file" id="import-file-input" accept=".json,application/json" class="hidden" />
+  <input type="file" id="rooster-file-input" accept="application/pdf,.pdf" class="hidden" />
+
+  <script>
+    /**
+     * =========================================================================
+     * BEVEILIGING UREN & TOESLAGEN (CAO PARTICULIERE BEVEILIGING + PILOTROOSTER)
+     * =========================================================================
+     */
+
+    const STORAGE_KEY = 'beveiliging_uren_cao_pilot_v1';
+    const DAY_MS = 24 * 60 * 60 * 1000;
+    const NATIVE = typeof window.AndroidBridge !== 'undefined';
+    const IS_IOS = !NATIVE && (/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
+    const IS_STANDALONE = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true;
+    const BEGIN_DATUM = '2000-01-01';
+
+    // ----- Gedeelde stijlen -----
+    const CARD = 'rounded-3xl bg-slate900 border border-slate-800 p-4';
+    const INPUT = 'w-full rounded-2xl bg-slate-950 border border-slate-700 focus:border-sky-400 focus:outline-none py-2.5 text-white';
+    const BTN_PRIMARY = 'w-full py-3.5 px-4 rounded-2xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-sm shadow-lg transition touch-manipulation min-h-[48px]';
+    const BTN_SECONDARY = 'py-3 px-3 rounded-2xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-100 text-sm font-semibold transition touch-manipulation min-h-[48px]';
+    const LABEL = 'block text-xs font-medium text-slate-300 mb-1';
+
+    const DEFAULT_TOESLAGEN = {
+      avond: 10,            // % ma-vr 18:00-24:00 (art. 40)
+      nacht: 20,            // % ma-vr 00:00-07:00 (art. 40)
+      weekend: 35,          // % za 00:00 - zo 24:00 (art. 40)
+      feestdag: 50,         // % (art. 41)
+      oudjaarNa16: 100,     // % oudejaarsdag na 16:00 (art. 40)
+      pilotRoostervrij: 35,
+      pilotFmt: 10,
+      overwerk: 50,         // % over uren boven de overwerkgrens (art. 42)
+      verschuiving5: 5,     // % dienst 28 t/m 8 dagen vooraf bekend (art. 43)
+      verschuiving10: 10,   // % 7 t/m 2 dagen vooraf
+      verschuiving20: 20    // % 1 dag vooraf of dezelfde dag
+    };
+
+    const DEFAULT_SJABLONEN = [
+      { id: 'sj-dag', naam: 'Dag', start: '07:00', eind: '19:00', pauze: 0 },
+      { id: 'sj-nacht', naam: 'Nacht', start: '19:00', eind: '07:00', pauze: 0 }
+    ];
+
+    function defaultTarief(vanaf = BEGIN_DATUM) {
+      return {
+        vanaf,
+        basisUurloon: 18.25,
+        contractUren: 144,
+        reiskostenPerKm: 0.23,
+        retourKm: 30,
+        overwerkGrens: 152,     // uren per loonperiode (art. 23/42)
+        minimumUren: 3,         // minimale vergoeding per dienst (art. 45)
+        vakantiegeldPct: 8,     // vakantiebijslag (art. 62)
+        ziektePct: 100,         // loondoorbetaling bij ziekte (art. 65/66)
+        toeslagen: { ...DEFAULT_TOESLAGEN }
+      };
+    }
+
+    function createDefaultSettings() {
+      return {
+        periodeModus: 'branche',
+        periodeStart: getDefaultPeriodStart(),
+        tarieven: [defaultTarief()],
+        verlofMetToeslagen: true,
+        minurenDoorbetalen: true,
+        pilotRegels: true,               // pilot nieuwe roostersystematiek: 10%/35% boven contracturen per periode
+        sjablonen: structuredClone(DEFAULT_SJABLONEN),
+        vakantieUrenPerJaar: 172.8,      // fulltime 24 dagen (art. 59)
+        vakantieExtraUren: 0,            // extra uren per jaar voor dienstjaren (art. 59)
+        vakantieMeegenomen: {},          // { "2026": uren uit vorig jaar }
+        saldoVanaf: `${new Date().getFullYear()}-01-01`,
+        saldoStartUren: 0,
+        standaardPauze: 0,               // minuten pauze die standaard wordt afgetrokken (0 = geen)
+        herinnering: { dagelijks: false, tijd: '21:00', naDienst: true }
+      };
+    }
+
+    // ----- Datumhulpjes (rekenen in UTC om zomer-/wintertijdfouten te voorkomen) -----
+    function formatDateISO(d) {
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    }
+    function todayISO() { return formatDateISO(new Date()); }
+    function addDaysISO(iso, n) {
+      const [y, m, d] = iso.split('-').map(Number);
+      return formatDateISO(new Date(y, m - 1, d + n));
+    }
+    function isoToUTC(iso) {
+      const [y, m, d] = iso.split('-').map(Number);
+      return Date.UTC(y, (m || 1) - 1, d || 1);
+    }
+    function daysBetween(a, b) { return Math.round((isoToUTC(b) - isoToUTC(a)) / DAY_MS); }
+    function isValidISODate(str) {
+      return typeof str === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(str) && !Number.isNaN(isoToUTC(str));
+    }
+    function isValidTime(str) { return typeof str === 'string' && /^\d{2}:\d{2}$/.test(str); }
+    function getDefaultPeriodStart() {
+      const now = new Date();
+      const day = now.getDay();
+      return formatDateISO(new Date(now.getFullYear(), now.getMonth(), now.getDate() + (day === 0 ? -6 : 1 - day)));
+    }
+    function parseDateLocal(iso) {
+      const [y, m, d] = iso.split('-').map(Number);
+      return new Date(y, (m || 1) - 1, d || 1, 0, 0, 0, 0);
+    }
+    function parseTimeToMinutes(hhmm) {
+      if (!hhmm || !hhmm.includes(':')) return 0;
+      const [h, m] = hhmm.split(':').map(Number);
+      return (Number.isFinite(h) ? h : 0) * 60 + (Number.isFinite(m) ? m : 0);
+    }
+    function shiftDurationMin(shift) {
+      let d = parseTimeToMinutes(shift.eindTijd) - parseTimeToMinutes(shift.startTijd);
+      return d <= 0 ? d + 1440 : d;
+    }
+    function shiftStartDate(shift) {
+      const d = parseDateLocal(shift.datum);
+      d.setMinutes(parseTimeToMinutes(shift.startTijd));
+      return d;
+    }
+    function shiftEndDate(shift) {
+      return new Date(shiftStartDate(shift).getTime() + shiftDurationMin(shift) * 60000);
+    }
+
+    // ----- Loonperiodes -----
+    // "branche": standaard Beveiligingsbranche. Periode 1 t/m 13 = ISO-week 1–4, 5–8, … 49–52.
+    //            In een jaar met 53 weken is week 53 een losse periode 14 van één week.
+    // "eigen":   elke 28 dagen vanaf een zelf gekozen startdatum.
+    function isoWeek1Monday(year) {
+      const jan4 = new Date(year, 0, 4);
+      return formatDateISO(new Date(year, 0, 4 - ((jan4.getDay() + 6) % 7)));
+    }
+    function isoWeeksInYear(year) {
+      return daysBetween(isoWeek1Monday(year), isoWeek1Monday(year + 1)) / 7;
+    }
+    function isoWeekInfo(iso) {
+      let year = Number(iso.slice(0, 4)) + 1;
+      while (isoWeek1Monday(year) > iso) year -= 1;
+      return { year, week: Math.floor(daysBetween(isoWeek1Monday(year), iso) / 7) + 1 };
+    }
+
+    let periodList = [];
+    let periodKey = '';
+    function getPeriods() {
+      const key = `${state.settings.periodeModus}|${state.settings.periodeStart}`;
+      if (key === periodKey) return periodList;
+      const list = [];
+      if (state.settings.periodeModus === 'eigen') {
+        const anchor = state.settings.periodeStart;
+        const first = Math.floor(daysBetween(anchor, '1999-01-01') / 28);
+        const last = Math.ceil(daysBetween(anchor, '2101-01-01') / 28);
+        for (let k = first; k <= last; k++) {
+          const start = addDaysISO(anchor, k * 28);
+          list.push({ start, end: addDaysISO(start, 27), weeks: 4, nr: null, jaar: Number(start.slice(0, 4)) });
+        }
+      } else {
+        for (let y = 1999; y <= 2100; y++) {
+          const m = isoWeek1Monday(y);
+          for (let n = 1; n <= 13; n++) {
+            const start = addDaysISO(m, (n - 1) * 28);
+            list.push({ start, end: addDaysISO(start, 27), weeks: 4, nr: n, jaar: y, weekVan: n * 4 - 3, weekTot: n * 4 });
+          }
+          if (isoWeeksInYear(y) === 53) {
+            const start = addDaysISO(m, 52 * 7);
+            list.push({ start, end: addDaysISO(start, 6), weeks: 1, nr: 14, jaar: y, weekVan: 53, weekTot: 53 });
+          }
+        }
+      }
+      periodList = list;
+      periodKey = key;
+      return list;
+    }
+    function periodIndexFor(iso) {
+      const list = getPeriods();
+      let lo = 0, hi = list.length - 1;
+      while (lo < hi) {
+        const mid = (lo + hi + 1) >> 1;
+        if (list[mid].start <= iso) lo = mid; else hi = mid - 1;
+      }
+      return lo;
+    }
+    function periodInfo(i) {
+      const list = getPeriods();
+      return list[Math.max(0, Math.min(list.length - 1, i))];
+    }
+    function periodStartFor(i) { return periodInfo(i).start; }
+    function periodEndFor(i) { return periodInfo(i).end; }
+    function currentPeriodIndex() { return periodIndexFor(todayISO()); }
+    function shiftsInPeriod(i) {
+      const p = periodInfo(i);
+      return state.shifts.filter((s) => s.datum >= p.start && s.datum <= p.end);
+    }
+    function weekInPeriod(iso, startIso) {
+      const p = periodInfo(periodIndexFor(startIso));
+      const diff = daysBetween(startIso, iso);
+      return diff < 0 || diff >= p.weeks * 7 ? null : Math.floor(diff / 7) + 1;
+    }
+    function periodsInYear(year) {
+      const list = getPeriods();
+      const out = [];
+      list.forEach((p, i) => {
+        if (state.settings.periodeModus === 'eigen' ? p.start.slice(0, 4) === String(year) : p.jaar === year) out.push(i);
+      });
+      return out;
+    }
+    function periodName(i) {
+      const p = periodInfo(i);
+      return p.nr ? `Periode ${p.nr} · ${p.jaar}` : 'Loonperiode';
+    }
+    // Echt weeknummer bij branche-indeling, anders week 1–4 binnen de periode
+    function weekNummer(relWeek, startIso) {
+      const p = periodInfo(periodIndexFor(startIso));
+      return p.nr ? p.weekVan + relWeek - 1 : relWeek;
+    }
+    function periodWeeksLabel(i) {
+      const p = periodInfo(i);
+      if (!p.nr) return '';
+      return p.weekVan === p.weekTot ? `week ${p.weekVan}` : `week ${p.weekVan}–${p.weekTot}`;
+    }
+
+    // ----- Feestdagen volgens de CAO (art. 1 / art. 41) -----
+    const holidayCache = {};
+    function easterSunday(year) {
+      const a = year % 19, b = Math.floor(year / 100), c = year % 100, d = Math.floor(b / 4), e = b % 4;
+      const f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3), h = (19 * a + b - d - g + 15) % 30;
+      const i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451);
+      const month = Math.floor((h + l - 7 * m + 114) / 31), day = ((h + l - 7 * m + 114) % 31) + 1;
+      return formatDateISO(new Date(year, month - 1, day));
+    }
+    function holidaysForYear(year) {
+      if (holidayCache[year]) return holidayCache[year];
+      const pasen = easterSunday(year);
+      const koningsdag = new Date(year, 3, 27).getDay() === 0 ? `${year}-04-26` : `${year}-04-27`;
+      const list = [
+        { datum: `${year}-01-01`, naam: 'Nieuwjaarsdag' },
+        { datum: pasen, naam: 'Eerste Paasdag' },
+        { datum: addDaysISO(pasen, 1), naam: 'Tweede Paasdag' },
+        { datum: koningsdag, naam: 'Koningsdag' },
+        { datum: addDaysISO(pasen, 39), naam: 'Hemelvaartsdag' },
+        { datum: addDaysISO(pasen, 49), naam: 'Eerste Pinksterdag' },
+        { datum: addDaysISO(pasen, 50), naam: 'Tweede Pinksterdag' },
+        { datum: `${year}-12-25`, naam: 'Eerste Kerstdag' },
+        { datum: `${year}-12-26`, naam: 'Tweede Kerstdag' }
+      ];
+      if (year % 5 === 0) list.push({ datum: `${year}-05-05`, naam: 'Bevrijdingsdag (lustrum)' });
+      list.sort((x, y) => x.datum.localeCompare(y.datum));
+      const map = {};
+      list.forEach((h) => { map[h.datum] = h.naam; });
+      return (holidayCache[year] = { list, map });
+    }
+    function holidayName(iso) {
+      if (!isValidISODate(iso)) return null;
+      return holidaysForYear(Number(iso.slice(0, 4))).map[iso] || null;
+    }
+
+    // ----- Soorten registratie -----
+    const SOORTEN = {
+      dienst: 'Gewerkt',
+      calamiteit: 'Calamiteitenverlof',
+      buitengewoon: 'Buitengewoon verlof',
+      vakantie: 'Vakantie',
+      ziek: 'Ziek',
+      nietingezet: 'Opgeroepen, niet ingezet'
+    };
+    const VERLOF_SOORTEN = ['calamiteit', 'buitengewoon', 'vakantie', 'ziek'];
+    const SOORT_HINTS = {
+      dienst: '',
+      calamiteit: 'Vul de tijden in van de dienst die je door het verlof hebt gemist. Wordt doorbetaald en telt mee voor je contracturen; geen reiskosten of pilottoeslag.',
+      buitengewoon: 'Bijv. specialist, verhuizing, begrafenis (CAO art. 63). Vul de tijden van de gemiste dienst in. Wordt doorbetaald en telt mee voor je contracturen.',
+      vakantie: 'Vul de tijden van de geroosterde dienst in. Telt mee voor je contracturen en gaat af van je vakantie-uren (zie tabblad Jaar).',
+      ziek: 'Vul de tijden van de geroosterde dienst in. Doorbetaling volgens het percentage bij Instellingen.',
+      nietingezet: 'Opgeroepen maar niet ingezet: je krijgt het minimum aantal basisuurlonen plus reiskosten (CAO art. 45). Telt niet als gewerkte uren.'
+    };
+    const VERSCHUIVINGEN = {
+      geen: 'Niet verschoven',
+      '5': '28–8 dagen vooraf (5%)',
+      '10': '7–2 dagen vooraf (10%)',
+      '20': '1 dag vooraf / zelfde dag (20%)'
+    };
+    const FEESTDAG_MODI = ['auto', 'ja', 'nee'];
+    const PILOT_STATUSSEN = ['Regulier', 'Roostervrij (35%)', 'FMT (10%)'];
+    function isVerlof(shift) { return !!shift && VERLOF_SOORTEN.includes(shift.soort); }
+    const has = (obj, key) => Object.prototype.hasOwnProperty.call(obj, key);
+
+    // ----- Voorbeelddiensten (alleen op verzoek) -----
+    function createSampleShifts(startIso) {
+      const mk = (id, dag, s, e, p, pilot, n) => ({
+        id: `demo-${id}`, datum: addDaysISO(startIso, dag), startTijd: s, eindTijd: e, pauzeMinuten: p,
+        feestdag: 'auto', pilotStatus: pilot, soort: 'dienst', verschuiving: 'geen', gepland: false, notitie: `${n} (voorbeeld)`
+      });
+      return [
+        mk(1, 0, '07:00', '19:00', 0, 'Regulier', 'Objectbeveiliging dagdienst'),
+        mk(2, 1, '19:00', '07:00', 0, 'Regulier', 'Nachtdienst over middernacht'),
+        mk(3, 5, '08:00', '20:00', 0, 'Regulier', 'Weekenddienst zaterdag'),
+        mk(4, 6, '10:00', '18:00', 0, 'Roostervrij (35%)', 'Ingevallen op roostervrije zondag')
+      ];
+    }
+    function hasDemoShifts() { return state.shifts.some((s) => String(s.id).startsWith('demo-')); }
+
+    // ----- Opslag en controle van gegevens -----
+    function num(v, fallback) {
+      const n = Number(v);
+      return Number.isFinite(n) && n >= 0 ? n : fallback;
+    }
+    function normalizeFeestdag(value) {
+      if (value === 'Ja (50%)') return 'ja';
+      if (value === 'Nee' || value === 'Oudjaar (100%)' || value == null) return 'auto';
+      return FEESTDAG_MODI.includes(value) ? value : 'auto';
+    }
+    function normalizeShift(raw) {
+      if (!raw || typeof raw !== 'object' || !isValidISODate(raw.datum)) return null;
+      const soort = has(SOORTEN, raw.soort) ? raw.soort : 'dienst';
+      return {
+        id: String(raw.id || newId('shift')),
+        datum: raw.datum,
+        startTijd: isValidTime(raw.startTijd) ? raw.startTijd : '07:00',
+        eindTijd: isValidTime(raw.eindTijd) ? raw.eindTijd : '19:00',
+        pauzeMinuten: num(raw.pauzeMinuten, 0),
+        feestdag: normalizeFeestdag(raw.feestdag),
+        pilotStatus: soort === 'dienst' && PILOT_STATUSSEN.includes(raw.pilotStatus) ? raw.pilotStatus : 'Regulier',
+        soort,
+        verschuiving: soort === 'dienst' && has(VERSCHUIVINGEN, String(raw.verschuiving)) ? String(raw.verschuiving) : 'geen',
+        gepland: raw.gepland === true,
+        notitie: String(raw.notitie || '')
+      };
+    }
+    function normalizeSjabloon(raw) {
+      if (!raw || typeof raw !== 'object' || !isValidTime(raw.start) || !isValidTime(raw.eind)) return null;
+      return { id: String(raw.id || newId('sj')), naam: String(raw.naam || 'Dienst').slice(0, 20), start: raw.start, eind: raw.eind, pauze: num(raw.pauze, 0) };
+    }
+    function normalizeTarief(raw) {
+      const d = defaultTarief();
+      const r = raw && typeof raw === 'object' ? raw : {};
+      const t = r.toeslagen && typeof r.toeslagen === 'object' ? r.toeslagen : {};
+      const toeslagen = {};
+      Object.keys(DEFAULT_TOESLAGEN).forEach((k) => { toeslagen[k] = num(t[k], DEFAULT_TOESLAGEN[k]); });
+      return {
+        vanaf: isValidISODate(r.vanaf) ? r.vanaf : BEGIN_DATUM,
+        basisUurloon: num(r.basisUurloon, d.basisUurloon),
+        contractUren: num(r.contractUren, d.contractUren),
+        reiskostenPerKm: num(r.reiskostenPerKm, d.reiskostenPerKm),
+        retourKm: num(r.retourKm, d.retourKm),
+        overwerkGrens: num(r.overwerkGrens, d.overwerkGrens),
+        minimumUren: num(r.minimumUren, d.minimumUren),
+        vakantiegeldPct: num(r.vakantiegeldPct, d.vakantiegeldPct),
+        ziektePct: num(r.ziektePct, d.ziektePct),
+        toeslagen
+      };
+    }
+    function sortTarieven(list) {
+      const seen = new Set();
+      const out = list.slice().sort((a, b) => a.vanaf.localeCompare(b.vanaf)).filter((t) => {
+        if (seen.has(t.vanaf)) return false;
+        seen.add(t.vanaf);
+        return true;
+      });
+      if (out.length === 0) out.push(defaultTarief());
+      out[0].vanaf = BEGIN_DATUM; // de oudste tarieven gelden altijd "vanaf het begin"
+      return out;
+    }
+    function normalizeState(parsed) {
+      const defaults = createDefaultSettings();
+      const ps = (parsed && parsed.settings) || {};
+      let tarieven;
+      if (Array.isArray(ps.tarieven) && ps.tarieven.length) {
+        tarieven = ps.tarieven.map(normalizeTarief);
+      } else {
+        // Oudere versie: losse instellingen omzetten naar één tarief
+        tarieven = [normalizeTarief({ ...ps, vanaf: BEGIN_DATUM })];
+      }
+      const h = ps.herinnering && typeof ps.herinnering === 'object' ? ps.herinnering : {};
+      const settings = {
+        periodeModus: ps.periodeModus === 'eigen' ? 'eigen' : 'branche',
+        periodeStart: isValidISODate(ps.periodeStart) ? ps.periodeStart : defaults.periodeStart,
+        tarieven: sortTarieven(tarieven),
+        verlofMetToeslagen: ps.verlofMetToeslagen !== false,
+        minurenDoorbetalen: ps.minurenDoorbetalen !== false,
+        pilotRegels: ps.pilotRegels !== false,
+        sjablonen: Array.isArray(ps.sjablonen) ? ps.sjablonen.map(normalizeSjabloon).filter(Boolean) : structuredClone(DEFAULT_SJABLONEN),
+        vakantieUrenPerJaar: num(ps.vakantieUrenPerJaar, defaults.vakantieUrenPerJaar),
+        vakantieExtraUren: num(ps.vakantieExtraUren, 0),
+        vakantieMeegenomen: {},
+        saldoVanaf: isValidISODate(ps.saldoVanaf) ? ps.saldoVanaf : defaults.saldoVanaf,
+        saldoStartUren: Number.isFinite(Number(ps.saldoStartUren)) ? Number(ps.saldoStartUren) : 0,
+        standaardPauze: num(ps.standaardPauze, 0),
+        pauzeMigratie: true,
+        herinnering: {
+          dagelijks: h.dagelijks === true,
+          tijd: isValidTime(h.tijd) ? h.tijd : '21:00',
+          naDienst: h.naDienst !== false
+        }
+      };
+      if (ps.vakantieMeegenomen && typeof ps.vakantieMeegenomen === 'object') {
+        Object.entries(ps.vakantieMeegenomen).forEach(([jaar, uren]) => {
+          if (/^\d{4}$/.test(jaar) && Number.isFinite(Number(uren))) settings.vakantieMeegenomen[jaar] = Number(uren);
+        });
+      }
+      const loonstroken = {};
+      if (parsed && parsed.loonstroken && typeof parsed.loonstroken === 'object') {
+        Object.entries(parsed.loonstroken).forEach(([start, v]) => {
+          if (!isValidISODate(start) || !v || typeof v !== 'object') return;
+          const bruto = v.bruto === null || v.bruto === '' ? null : Number(v.bruto);
+          const reiskosten = v.reiskosten === null || v.reiskosten === '' ? null : Number(v.reiskosten);
+          loonstroken[start] = {
+            bruto: Number.isFinite(bruto) ? bruto : null,
+            reiskosten: Number.isFinite(reiskosten) ? reiskosten : null
+          };
+        });
+      }
+      // Eenmalig: de standaard-snelknoppen Dag/Nacht hadden vroeger 30 min pauze; nu geen pauze meer standaard
+      if (ps.pauzeMigratie !== true) {
+        settings.sjablonen.forEach((sj) => { if ((sj.id === 'sj-dag' || sj.id === 'sj-nacht') && sj.pauze === 30) sj.pauze = 0; });
+      }
+      const shifts = Array.isArray(parsed && parsed.shifts) ? parsed.shifts.map(normalizeShift).filter(Boolean) : [];
+      return { settings, shifts, loonstroken };
+    }
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        return normalizeState(raw ? JSON.parse(raw) : {});
+      } catch (err) {
+        console.error('Fout bij laden:', err);
+        return normalizeState({});
+      }
+    }
+    function saveState() {
+      calcCache.clear();
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (err) {
+        console.error('Fout bij opslaan:', err);
+        showToast('Opslaan op dit apparaat mislukt.', 'error');
+      }
+      syncNative();
+    }
+    function newId(prefix) { return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`; }
+
+    // Applicatiestate
+    const calcCache = new Map();
+    let state = loadState();
+    let activeTab = 'overzicht';
+    let editingShiftId = null;
+    let settingsSection = null;     // null | 'tarieven' | 'algemeen' | 'herinnering' | 'sjablonen'
+    let editingTariefIdx = state.settings.tarieven.length - 1;
+    let weekFilter = 'alle';
+    let viewPeriod = currentPeriodIndex();
+    let viewYear = new Date().getFullYear();
+    let installHintWeg = (() => { try { return localStorage.getItem('uren_install_hint_weg') === '1'; } catch (e) { return false; } })();
+
+    // ----- Meldingen en bevestigingsvenster -----
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toast-container');
+      if (!container) return;
+      const styles = {
+        success: 'bg-emerald-950/95 border-emerald-500/40 text-emerald-200',
+        error: 'bg-rose-950/95 border-rose-500/40 text-rose-200',
+        info: 'bg-sky-950/95 border-sky-500/40 text-sky-200'
+      };
+      const el = document.createElement('div');
+      el.className = `rounded-2xl border px-4 py-3 text-sm font-medium shadow-lg transition-all ${styles[type] || styles.info}`;
+      el.textContent = message;
+      container.innerHTML = '';
+      container.appendChild(el);
+      setTimeout(() => { if (el.parentNode) el.remove(); }, 3400);
+    }
+    function openConfirmModal({ title, message, confirmLabel, confirmDanger = false, onConfirm }) {
+      const backdrop = document.getElementById('modal-backdrop');
+      document.getElementById('modal-title').textContent = title;
+      document.getElementById('modal-message').textContent = message;
+      const actions = document.getElementById('modal-actions');
+      actions.innerHTML = '';
+      const cancel = document.createElement('button');
+      cancel.type = 'button';
+      cancel.className = 'flex-1 py-3 px-4 rounded-2xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-sm font-semibold transition touch-manipulation';
+      cancel.textContent = 'Annuleren';
+      cancel.addEventListener('click', closeModal);
+      const ok = document.createElement('button');
+      ok.type = 'button';
+      ok.className = `flex-1 py-3 px-4 rounded-2xl text-white text-sm font-semibold transition touch-manipulation ${confirmDanger ? 'bg-rose-600 hover:bg-rose-500' : 'bg-sky-600 hover:bg-sky-500'}`;
+      ok.textContent = confirmLabel || 'Bevestigen';
+      ok.addEventListener('click', () => { closeModal(); if (typeof onConfirm === 'function') onConfirm(); });
+      actions.appendChild(cancel);
+      actions.appendChild(ok);
+      backdrop.classList.remove('hidden');
+      backdrop.classList.add('flex');
+    }
+    function closeModal() {
+      const b = document.getElementById('modal-backdrop');
+      b.classList.add('hidden');
+      b.classList.remove('flex');
+    }
+
+    /**
+     * =========================================================================
+     * REKENLOGICA
+     * - Tarieven (uurloon, toeslagen, contracturen) gelden vanaf een ingangsdatum
+     * - Minuut voor minuut over een doorlopende tijdlijn (nachtdiensten over middernacht)
+     * - Weekend (za 00:00 – zo 24:00) vervangt avond/nacht
+     * - Feestdag (50%) alleen over minuten die echt op een feestdag vallen; oudjaar na 16:00 (100%)
+     * - Verschuivingstoeslag (5/10/20%), minimale vergoeding (3 uur), overwerk (50% boven 152 u)
+     * - Verlof, vakantie en ziekte: doorbetaald, tellen mee als arbeidstijd
+     * =========================================================================
+     */
+    function tariefVoor(iso) {
+      const list = state.settings.tarieven;
+      let found = list[0];
+      for (const t of list) { if (t.vanaf <= iso) found = t; }
+      return found;
+    }
+
+    const SHIFT_KEYS = [
+      'nettoUren', 'dagUren', 'avondUren', 'nachtUren', 'weekendUren', 'feestdagUren', 'oudjaarUren', 'pilotUren',
+      'verschuivingUren', 'gewerktUren', 'verlofUren', 'vakantieUren', 'ziekUren',
+      'basisLoonBedrag', 'avondToeslagBedrag', 'nachtToeslagBedrag', 'weekendToeslagBedrag', 'ortBedrag',
+      'feestdagToeslagBedrag', 'oudjaarToeslagBedrag', 'pilotToeslagBedrag', 'verschuivingBedrag', 'totaalToeslagBedrag',
+      'minimumBedrag', 'oproepBedrag', 'ziekteKorting', 'verlofBedrag', 'vakantieBedrag', 'ziekBedrag',
+      'reiskostenBedrag', 'brutoDienstBedrag', 'vakantiegeldGrondslag'
+    ];
+    function emptyBreakdown() {
+      const b = {};
+      SHIFT_KEYS.forEach((k) => { b[k] = 0; });
+      b.feestdagNamen = [];
+      return b;
+    }
+
+    function calculateShiftBreakdown(shift) {
+      const r = tariefVoor(shift.datum);
+      const key = `${JSON.stringify(shift)}|${r.vanaf}|${state.settings.verlofMetToeslagen}|${state.settings.pilotRegels}`;
+      if (calcCache.has(key)) return calcCache.get(key);
+      let b;
+      try {
+        b = computeShift(shift, r);
+      } catch (err) {
+        console.error('Fout bij berekenen dienst:', err);
+        b = emptyBreakdown();
+      }
+      calcCache.set(key, b);
+      return b;
+    }
+
+    function computeShift(shift, r) {
+      const b = emptyBreakdown();
+      const uurloon = r.basisUurloon;
+      const t = r.toeslagen;
+      const reis = r.reiskostenPerKm * r.retourKm;
+
+      if (shift.soort === 'nietingezet') {
+        b.oproepBedrag = r.minimumUren * uurloon;
+        b.reiskostenBedrag = reis;
+        b.brutoDienstBedrag = b.oproepBedrag + reis;
+        b.vakantiegeldGrondslag = b.oproepBedrag;
+        return b;
+      }
+
+      const startDate = parseDateLocal(shift.datum);
+      const startMin = parseTimeToMinutes(shift.startTijd);
+      const durationMin = shiftDurationMin(shift);
+      const pauzeMin = Math.max(0, Math.min(durationMin, Number(shift.pauzeMinuten) || 0));
+      const nettoMin = Math.max(0, durationMin - pauzeMin);
+      const nettoUren = nettoMin / 60;
+      const ratio = durationMin > 0 ? nettoMin / durationMin : 0;
+      const modus = normalizeFeestdag(shift.feestdag);
+      const verlof = isVerlof(shift);
+
+      let rawAvond = 0, rawNacht = 0, rawWeekend = 0, rawDag = 0, rawFeest = 0, rawOudjaar = 0;
+      const namen = new Set();
+      const dayInfo = {};
+      const infoFor = (off) => {
+        if (!dayInfo[off]) {
+          const dt = new Date(startDate.getFullYear(), startDate.getMonth(), startDate.getDate() + off);
+          dayInfo[off] = {
+            isWeekend: dt.getDay() === 0 || dt.getDay() === 6,
+            isOudjaar: dt.getMonth() === 11 && dt.getDate() === 31,
+            feestNaam: holidayName(formatDateISO(dt))
+          };
+        }
+        return dayInfo[off];
+      };
+      for (let o = 0; o < durationMin; o++) {
+        const abs = startMin + o;
+        const minInDay = abs % 1440;
+        const info = infoFor(Math.floor(abs / 1440));
+        if (modus === 'ja') rawFeest += 1;
+        else if (modus === 'auto' && info.feestNaam) { rawFeest += 1; namen.add(info.feestNaam); }
+        if (modus !== 'nee' && info.isOudjaar && minInDay >= 960) rawOudjaar += 1;
+        if (info.isWeekend) rawWeekend += 1;
+        else if (minInDay < 420) rawNacht += 1;
+        else if (minInDay >= 1080) rawAvond += 1;
+        else rawDag += 1;
+      }
+      const toUren = (raw) => (raw * ratio) / 60;
+      b.nettoUren = nettoUren;
+      b.avondUren = toUren(rawAvond);
+      b.nachtUren = toUren(rawNacht);
+      b.weekendUren = toUren(rawWeekend);
+      b.dagUren = toUren(rawDag);
+      b.feestdagUren = toUren(rawFeest);
+      b.oudjaarUren = toUren(rawOudjaar);
+      b.feestdagNamen = [...namen];
+
+      // Bij verlof zonder doorbetaling van toeslagen tellen alleen de uren tegen basisuurloon
+      const factor = verlof && !state.settings.verlofMetToeslagen ? 0 : 1;
+      const pct = (v) => ((Number(v) || 0) / 100) * factor;
+      b.avondToeslagBedrag = b.avondUren * pct(t.avond) * uurloon;
+      b.nachtToeslagBedrag = b.nachtUren * pct(t.nacht) * uurloon;
+      b.weekendToeslagBedrag = b.weekendUren * pct(t.weekend) * uurloon;
+      b.ortBedrag = b.avondToeslagBedrag + b.nachtToeslagBedrag + b.weekendToeslagBedrag;
+      b.feestdagToeslagBedrag = b.feestdagUren * pct(t.feestdag) * uurloon;
+      b.oudjaarToeslagBedrag = b.oudjaarUren * pct(t.oudjaarNa16) * uurloon;
+
+      const pilotModus = state.settings.pilotRegels;
+      if (!verlof && pilotModus) {
+        // Pilot: toeslag over uren boven contract wordt per periode berekend (zie summarizePeriod)
+        if (shift.pilotStatus === 'Roostervrij (35%)') b.pilotUren = nettoUren;
+        if (nettoUren > 0 && nettoUren < r.minimumUren) b.minimumBedrag = (r.minimumUren - nettoUren) * uurloon;
+      } else if (!verlof) {
+        if (shift.pilotStatus === 'Roostervrij (35%)') {
+          b.pilotUren = nettoUren;
+          b.pilotToeslagBedrag = nettoUren * pct(t.pilotRoostervrij) * uurloon;
+        } else if (shift.pilotStatus === 'FMT (10%)') {
+          b.pilotUren = nettoUren;
+          b.pilotToeslagBedrag = nettoUren * pct(t.pilotFmt) * uurloon;
+        }
+        if (shift.verschuiving !== 'geen') {
+          b.verschuivingUren = nettoUren;
+          b.verschuivingBedrag = nettoUren * pct(t[`verschuiving${shift.verschuiving}`]) * uurloon;
+        }
+        // Minimale vergoeding per dienst (art. 45): korter dan het minimum wordt aangevuld
+        if (nettoUren > 0 && nettoUren < r.minimumUren) {
+          b.minimumBedrag = (r.minimumUren - nettoUren) * uurloon;
+        }
+      }
+
+      b.basisLoonBedrag = nettoUren * uurloon;
+      b.totaalToeslagBedrag = b.ortBedrag + b.feestdagToeslagBedrag + b.oudjaarToeslagBedrag + b.pilotToeslagBedrag + b.verschuivingBedrag;
+      const loon = b.basisLoonBedrag + b.totaalToeslagBedrag + b.minimumBedrag;
+      if (shift.soort === 'ziek') b.ziekteKorting = loon * (1 - Math.min(100, r.ziektePct) / 100);
+      b.reiskostenBedrag = verlof ? 0 : reis;
+      b.brutoDienstBedrag = loon - b.ziekteKorting + b.reiskostenBedrag;
+      b.vakantiegeldGrondslag = loon - b.ziekteKorting;
+
+      if (shift.soort === 'dienst') b.gewerktUren = nettoUren;
+      if (shift.soort === 'calamiteit' || shift.soort === 'buitengewoon') { b.verlofUren = nettoUren; b.verlofBedrag = loon; }
+      if (shift.soort === 'vakantie') { b.vakantieUren = nettoUren; b.vakantieBedrag = loon; }
+      if (shift.soort === 'ziek') { b.ziekUren = nettoUren; b.ziekBedrag = loon - b.ziekteKorting; }
+      return b;
+    }
+
+    // Overzicht van één loonperiode (alleen bevestigde diensten; geplande apart)
+    const periodCache = new Map();
+    function summarizePeriod(index) {
+      if (periodCache.has(index)) return periodCache.get(index);
+      const start = periodStartFor(index);
+      const end = periodEndFor(index);
+      const all = shiftsInPeriod(index);
+      const shifts = all.filter((s) => !s.gepland);
+      const planned = all.filter((s) => s.gepland);
+      const s = { index, start, end, shifts, planned, aantalDiensten: shifts.length };
+      SHIFT_KEYS.forEach((k) => { s[k] = 0; });
+      for (const shift of shifts) {
+        const b = calculateShiftBreakdown(shift);
+        SHIFT_KEYS.forEach((k) => { s[k] += b[k]; });
+      }
+      const r = tariefVoor(start);
+      const info = periodInfo(index);
+      const factor = info.weeks / 4; // periode 14 (week 53) is maar één week
+      s.info = info;
+      s.weeks = info.weeks;
+      s.tarief = r;
+      s.contract = r.contractUren * factor;
+      s.overwerkGrens = r.overwerkGrens * factor;
+      s.urenTotaal = s.nettoUren;
+      s.pilotModus = !!state.settings.pilotRegels;
+      s.pilotMeerOverig = 0;
+      s.pilotMeerRoostervrij = 0;
+      s.pilotMeerBedrag = 0;
+      if (s.pilotModus) {
+        // Pilot: over elk uur boven je contracturen in de periode 10%; op een roostervrije dag 35%.
+        // De overwerktoeslag vanaf 152 uur en de verschuivingstoeslag vervallen.
+        s.overuren = 0;
+        s.overwerkBedrag = 0;
+        s.meeruren = all.length === 0 ? 0 : Math.max(0, s.nettoUren - s.contract);
+        s.pilotMeerRoostervrij = Math.min(s.meeruren, s.pilotUren);
+        s.pilotMeerOverig = s.meeruren - s.pilotMeerRoostervrij;
+        s.pilotMeerBedrag = (s.pilotMeerOverig * (r.toeslagen.pilotFmt || 0) / 100
+          + s.pilotMeerRoostervrij * (r.toeslagen.pilotRoostervrij || 0) / 100) * r.basisUurloon;
+      } else {
+        s.overuren = Math.max(0, s.nettoUren - s.overwerkGrens);
+        s.overwerkBedrag = s.overuren * ((r.toeslagen.overwerk || 0) / 100) * r.basisUurloon;
+        s.meeruren = Math.max(0, Math.min(s.nettoUren, s.overwerkGrens) - s.contract);
+      }
+      s.minuren = Math.max(0, s.contract - s.urenTotaal);
+      s.afgelopen = end < todayISO();
+      // Periodes zonder enige registratie (bijv. van vóór je de app gebruikte) tellen niet mee
+      s.leeg = all.length === 0;
+      if (s.leeg) s.minuren = 0;
+      s.minurenBedrag = state.settings.minurenDoorbetalen && s.afgelopen ? s.minuren * r.basisUurloon : 0;
+      s.saldo = s.leeg ? 0 : s.urenTotaal - s.contract;
+      s.toeslagenTotaal = s.totaalToeslagBedrag + s.overwerkBedrag + s.pilotMeerBedrag;
+      s.bruto = s.brutoDienstBedrag + s.overwerkBedrag + s.pilotMeerBedrag + s.minurenBedrag;
+      s.brutoExclReis = s.bruto - s.reiskostenBedrag;
+      s.vakantiegeld = (s.vakantiegeldGrondslag + s.overwerkBedrag + s.pilotMeerBedrag + s.minurenBedrag) * (r.vakantiegeldPct / 100);
+      // Opbouw vakantie-uren (art. 59): over betaalde uren, max. 144 per 4 weken (36 per week)
+      s.betaaldeUren = s.leeg ? 0 : s.urenTotaal + (s.minurenBedrag > 0 ? s.minuren : 0);
+      s.vakantieOpbouw = Math.min(s.betaaldeUren, 36 * s.weeks) * vakantieOpbouwPerUur();
+      s.geplandUren = 0;
+      s.geplandBruto = 0;
+      for (const p of planned) {
+        const b = calculateShiftBreakdown(p);
+        s.geplandUren += b.nettoUren;
+        s.geplandBruto += b.brutoDienstBedrag;
+      }
+      periodCache.set(index, s);
+      return s;
+    }
+
+    // Lopend saldo van plus- en minuren vanaf de ingestelde startdatum t/m de gegeven periode
+    function lopendSaldo(index) {
+      const from = periodIndexFor(state.settings.saldoVanaf);
+      if (index < from) return null;
+      let saldo = Number(state.settings.saldoStartUren) || 0;
+      for (let i = from; i <= index; i++) saldo += summarizePeriod(i).saldo;
+      return saldo;
+    }
+
+    function calculateWeekTotals(sum) {
+      const weeks = Array.from({ length: sum.weeks }, (_, k) => k + 1).map((nr) => ({
+        nr, start: addDaysISO(sum.start, (nr - 1) * 7), eind: addDaysISO(sum.start, nr * 7 - 1), uren: 0, bruto: 0, diensten: 0
+      }));
+      for (const shift of sum.shifts) {
+        const wk = weekInPeriod(shift.datum, sum.start);
+        if (!wk) continue;
+        const b = calculateShiftBreakdown(shift);
+        weeks[wk - 1].uren += b.nettoUren;
+        weeks[wk - 1].bruto += b.brutoDienstBedrag;
+        weeks[wk - 1].diensten += 1;
+      }
+      return weeks;
+    }
+
+    // Vakantie-uren per betaald uur: fulltime jaartegoed verdeeld over 52 weken × 36 uur
+    function vakantieOpbouwPerUur() {
+      const jaar = (Number(state.settings.vakantieUrenPerJaar) || 0) + (Number(state.settings.vakantieExtraUren) || 0);
+      return jaar / (52 * 36);
+    }
+
+    function vakantieOverzicht(year) {
+      const indices = periodsInYear(year);
+      const inJaar = new Set(indices);
+      const cur = currentPeriodIndex();
+      const start = Number(state.settings.vakantieMeegenomen[year]) || 0;
+      let opgebouwd = 0;
+      let verwachtOpbouw = 0;
+      for (const i of indices) {
+        const sum = summarizePeriod(i);
+        opgebouwd += sum.vakantieOpbouw;
+        if (i >= cur) {
+          // Lopende en komende periodes: minstens de opbouw over je contracturen meerekenen
+          const contractOpbouw = Math.min(sum.contract, 36 * sum.weeks) * vakantieOpbouwPerUur();
+          verwachtOpbouw += Math.max(sum.vakantieOpbouw, contractOpbouw);
+        } else {
+          verwachtOpbouw += sum.vakantieOpbouw;
+        }
+      }
+      let opgenomen = 0;
+      let gepland = 0;
+      for (const s of state.shifts) {
+        if (s.soort !== 'vakantie' || !inJaar.has(periodIndexFor(s.datum))) continue;
+        const uren = calculateShiftBreakdown(s).vakantieUren;
+        if (s.gepland) gepland += uren; else opgenomen += uren;
+      }
+      const saldo = start + opgebouwd - opgenomen;
+      return {
+        start, opgebouwd, opgenomen, gepland, saldo,
+        verwachtEind: start + verwachtOpbouw - opgenomen - gepland,
+        tegoed: start + opgebouwd, // voor de balk
+        over: saldo - gepland
+      };
+    }
+
+    // ----- Opmaak -----
+    const NL_EUR = new Intl.NumberFormat('nl-NL', { style: 'currency', currency: 'EUR', minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    function formatEuro(a) { return NL_EUR.format(Number.isFinite(a) ? a : 0); }
+    function formatNum(v) { return String(Math.round((Number(v) || 0) * 100) / 100).replace('.', ','); }
+    function formatHours(h) { return `${(Number.isFinite(h) ? h : 0).toFixed(2).replace('.', ',')} u`; }
+    function formatSigned(h) {
+      const v = Number.isFinite(h) ? h : 0;
+      return `${v >= 0 ? '+' : '−'}${Math.abs(v).toFixed(2).replace('.', ',')} u`;
+    }
+    function formatDutchDate(iso) {
+      return new Intl.DateTimeFormat('nl-NL', { weekday: 'short', day: 'numeric', month: 'short' }).format(parseDateLocal(iso));
+    }
+    function formatShortDate(iso) {
+      return new Intl.DateTimeFormat('nl-NL', { day: 'numeric', month: 'short' }).format(parseDateLocal(iso));
+    }
+    function formatLongDate(iso) {
+      return new Intl.DateTimeFormat('nl-NL', { day: 'numeric', month: 'long', year: 'numeric' }).format(parseDateLocal(iso));
+    }
+    function formatPeriodRange(startIso) {
+      const f = new Intl.DateTimeFormat('nl-NL', { day: 'numeric', month: 'short', year: 'numeric' });
+      return `${f.format(parseDateLocal(startIso))} – ${f.format(parseDateLocal(periodEndFor(periodIndexFor(startIso))))}`;
+    }
+    function escapeHtml(str) {
+      return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#039;');
+    }
+    function feestdagLabel(modus) {
+      if (modus === 'ja') return 'Feestdag: hele dienst';
+      if (modus === 'nee') return 'Geen feestdagtoeslag';
+      return 'Automatisch';
+    }
+    function tariefLabel(t) {
+      return t.vanaf === BEGIN_DATUM ? 'Vanaf het begin' : `Vanaf ${formatLongDate(t.vanaf)}`;
+    }
+
+    /**
+     * =========================================================================
+     * EXPORT, IMPORT, AGENDA EN KOPPELING MET DE ANDROID-APP
+     * =========================================================================
+     */
+    function triggerDownload(content, filename, mimeType) {
+      // Android-app: bestand via de native brug opslaan in Downloads
+      if (window.AndroidBridge && typeof window.AndroidBridge.saveFile === 'function') {
+        window.AndroidBridge.saveFile(filename, String(mimeType).split(';')[0], content);
+        return;
+      }
+      // iPhone/iPad: via het deelmenu (Bewaar in Bestanden, Mail, AirDrop, Agenda …)
+      if (IS_IOS && typeof File === 'function' && navigator.canShare) {
+        const file = new File([content], filename, { type: String(mimeType).split(';')[0] });
+        if (navigator.canShare({ files: [file] })) {
+          navigator.share({ files: [file], title: filename }).catch(() => {});
+          return;
+        }
+      }
+      const blob = new Blob([content], { type: mimeType });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = filename;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+    function csvField(v) { return `"${String(v == null ? '' : v).replace(/"/g, '""')}"`; }
+
+    function exportCSV() {
+      const sum = summarizePeriod(viewPeriod);
+      const shifts = shiftsInPeriod(viewPeriod).sort((a, b) => a.datum.localeCompare(b.datum) || a.startTijd.localeCompare(b.startTijd));
+      if (shifts.length === 0) { showToast('Er staan geen diensten in deze periode.', 'error'); return; }
+      const n2 = (v) => v.toFixed(2).replace('.', ',');
+      const headers = ['Datum', 'Week', 'Soort', 'Status', 'Starttijd', 'Eindtijd', 'Pauze (min)', 'Netto uren', 'Avonduren', 'Nachturen',
+        'Weekenduren', 'Feestdaguren', 'Oudjaar na 16:00 (uren)', 'Feestdag', 'Pilot Status', 'Verschuiving', 'Toeslagen (EUR)',
+        'Aanvulling minimum (EUR)', 'Reiskosten (EUR)', 'Bruto (EUR)', 'Notitie'];
+      const rows = shifts.map((s) => {
+        const b = calculateShiftBreakdown(s);
+        return [s.datum, weekInPeriod(s.datum, sum.start) ? weekNummer(weekInPeriod(s.datum, sum.start), sum.start) : '', csvField(SOORTEN[s.soort]), s.gepland ? 'Gepland' : 'Bevestigd',
+          s.startTijd, s.eindTijd, s.pauzeMinuten, n2(b.nettoUren), n2(b.avondUren), n2(b.nachtUren), n2(b.weekendUren),
+          n2(b.feestdagUren), n2(b.oudjaarUren), csvField(b.feestdagNamen.join(', ') || feestdagLabel(s.feestdag)), csvField(s.pilotStatus),
+          csvField(VERSCHUIVINGEN[s.verschuiving]), n2(b.totaalToeslagBedrag), n2(b.minimumBedrag + b.oproepBedrag), n2(b.reiskostenBedrag),
+          n2(b.brutoDienstBedrag), csvField(s.notitie)].join(';');
+      });
+      const extra = [
+        `;;;;;;;Totaal uren;${n2(sum.urenTotaal)}`,
+        `;;;;;;;Contracturen;${n2(sum.contract)}`,
+        sum.pilotModus
+          ? `;;;;;;;Uren boven contract (pilot);${n2(sum.pilotMeerOverig)};Op roostervrije dag;${n2(sum.pilotMeerRoostervrij)};Pilottoeslag (EUR);${n2(sum.pilotMeerBedrag)}`
+          : `;;;;;;;Overuren (boven ${formatNum(sum.overwerkGrens)});${n2(sum.overuren)};Overwerktoeslag (EUR);${n2(sum.overwerkBedrag)}`,
+        `;;;;;;;Minuren;${n2(sum.minuren)};Minuren doorbetaald (EUR);${n2(sum.minurenBedrag)}`,
+        `;;;;;;;Bruto periode (EUR);${n2(sum.bruto)}`,
+        `;;;;;;;Vakantiegeld opbouw (EUR);${n2(sum.vakantiegeld)}`
+      ];
+      const csv = '\uFEFF' + [headers.join(';'), ...rows, '', ...extra].join('\n');
+      triggerDownload(csv, `urenregistratie_beveiliging_${sum.start}.csv`, 'text/csv;charset=utf-8;');
+      showToast('CSV van deze periode is geëxporteerd.', 'success');
+    }
+
+    function exportJSON() {
+      const payload = JSON.stringify({ app: 'beveiliging-uren-toeslagen', exportDatum: todayISO(), ...state }, null, 2);
+      triggerDownload(payload, `backup_uren_toeslagen_${todayISO()}.json`, 'application/json;charset=utf-8;');
+      showToast('Back-up (JSON) is geëxporteerd.', 'success');
+    }
+
+    function startImport() {
+      const input = document.getElementById('import-file-input');
+      input.value = '';
+      input.click();
+    }
+    function handleImportFile(file) {
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        let parsed;
+        try {
+          parsed = JSON.parse(String(reader.result).replace(/^\uFEFF/, ''));
+        } catch (e) {
+          showToast('Dit bestand is geen geldige back-up.', 'error');
+          return;
+        }
+        if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.shifts) || typeof parsed.settings !== 'object') {
+          showToast('Dit bestand is geen back-up van deze app.', 'error');
+          return;
+        }
+        const nieuw = normalizeState(parsed);
+        openConfirmModal({
+          title: 'Back-up terugzetten?',
+          message: `De back-up bevat ${nieuw.shifts.length} dienst(en). Je huidige diensten en instellingen worden hierdoor vervangen.`,
+          confirmLabel: 'Terugzetten',
+          confirmDanger: true,
+          onConfirm: () => {
+            state = nieuw;
+            editingShiftId = null;
+            editingTariefIdx = state.settings.tarieven.length - 1;
+            weekFilter = 'alle';
+            viewPeriod = currentPeriodIndex();
+            saveState();
+            render();
+            showToast('Back-up teruggezet.', 'success');
+          }
+        });
+      };
+      reader.onerror = () => showToast('Bestand kon niet gelezen worden.', 'error');
+      reader.readAsText(file);
+    }
+
+    // ----- Agenda -----
+    function shiftTitle(shift) {
+      if (shift.soort === 'dienst') return shift.notitie ? `Dienst: ${shift.notitie}` : 'Dienst beveiliging';
+      return SOORTEN[shift.soort];
+    }
+    function shiftDescription(shift) {
+      const b = calculateShiftBreakdown(shift);
+      return `${SOORTEN[shift.soort]} · ${shift.startTijd}–${shift.eindTijd} · pauze ${shift.pauzeMinuten} min · ${formatHours(b.nettoUren)} netto`
+        + (shift.gepland ? ' · gepland' : '') + ' (Uren & Toeslagen)';
+    }
+    function icsDate(d) {
+      const p = (n) => String(n).padStart(2, '0');
+      return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}T${p(d.getHours())}${p(d.getMinutes())}00`;
+    }
+    function icsEscape(s) { return String(s).replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\n/g, '\\n'); }
+    function buildIcs(shifts) {
+      const stamp = icsDate(new Date());
+      const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Uren en Toeslagen//NL', 'CALSCALE:GREGORIAN'];
+      for (const s of shifts) {
+        lines.push('BEGIN:VEVENT',
+          `UID:${s.id}@uren-toeslagen`,
+          `DTSTAMP:${stamp}`,
+          `DTSTART:${icsDate(shiftStartDate(s))}`,
+          `DTEND:${icsDate(shiftEndDate(s))}`,
+          `SUMMARY:${icsEscape(shiftTitle(s))}`,
+          `DESCRIPTION:${icsEscape(shiftDescription(s))}`,
+          'END:VEVENT');
+      }
+      lines.push('END:VCALENDAR');
+      return lines.join('\r\n');
+    }
+    function addShiftToCalendar(shift) {
+      if (NATIVE && typeof window.AndroidBridge.addToCalendar === 'function') {
+        window.AndroidBridge.addToCalendar(shiftTitle(shift), shiftStartDate(shift).getTime(), shiftEndDate(shift).getTime(), shiftDescription(shift));
+      } else {
+        triggerDownload(buildIcs([shift]), `dienst_${shift.datum}.ics`, 'text/calendar;charset=utf-8;');
+      }
+    }
+    function exportPeriodIcs() {
+      const shifts = shiftsInPeriod(viewPeriod).filter((s) => s.soort !== 'nietingezet');
+      if (shifts.length === 0) { showToast('Er staan geen diensten in deze periode.', 'error'); return; }
+      triggerDownload(buildIcs(shifts), `diensten_${periodStartFor(viewPeriod)}.ics`, 'text/calendar;charset=utf-8;');
+      if (!NATIVE) showToast('Agendabestand (.ics) gedownload. Open het om de diensten in je agenda te zetten.', 'success');
+    }
+
+    // ----- Herinneringen en app-slot (alleen in de Android-app) -----
+    function syncNative() {
+      if (!NATIVE || typeof window.AndroidBridge.setReminders !== 'function') return;
+      const now = Date.now();
+      const h = state.settings.herinnering;
+      const diensten = state.shifts
+        .filter((s) => s.gepland && s.soort === 'dienst')
+        .map((s) => ({ tijd: shiftEndDate(s).getTime() + 15 * 60000, label: `${formatDutchDate(s.datum)} ${s.startTijd}–${s.eindTijd}` }))
+        .filter((d) => d.tijd > now)
+        .sort((a, b) => a.tijd - b.tijd)
+        .slice(0, 30);
+      try {
+        window.AndroidBridge.setReminders(JSON.stringify({ dagelijks: h.dagelijks, tijd: h.tijd, naDienst: h.naDienst, diensten }));
+      } catch (e) {
+        console.error(e);
+      }
+    }
+    function nativeLockEnabled() {
+      try {
+        return NATIVE && typeof window.AndroidBridge.isLockEnabled === 'function' && window.AndroidBridge.isLockEnabled();
+      } catch (e) {
+        return false;
+      }
+    }
+    // Wordt door de Android-app aangeroepen na het (de)activeren van het slot
+    window.onNativeLockChanged = function (enabled, message) {
+      if (message) showToast(message, enabled ? 'success' : 'info');
+      render();
+    };
+
+    /**
+     * =========================================================================
+     * RENDERING: GEDEELDE ONDERDELEN
+     * =========================================================================
+     */
+    function updateNavActiveState() {
+      document.querySelectorAll('.nav-btn').forEach((btn) => {
+        const active = btn.dataset.tab === activeTab;
+        btn.className = `nav-btn flex flex-col items-center justify-center py-2 px-1 rounded-2xl transition-all touch-manipulation min-h-[56px] ${
+          active ? 'bg-sky-500/20 text-sky-300 border border-sky-400/30 shadow-sm' : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60 border border-transparent'
+        }`;
+      });
+    }
+
+    function render() {
+      periodCache.clear();
+      updateNavActiveState();
+      const main = document.getElementById('main-content');
+      if (!main) return;
+      if (activeTab === 'overzicht') main.innerHTML = renderOverzichtTab();
+      else if (activeTab === 'uren') main.innerHTML = renderUrenTab();
+      else if (activeTab === 'jaar') main.innerHTML = renderJaarTab();
+      else main.innerHTML = renderSpelregelsTab();
+      attachCommonEvents();
+      if (activeTab === 'overzicht') attachOverzichtEvents();
+      if (activeTab === 'uren') attachUrenEvents();
+      if (activeTab === 'jaar') attachJaarEvents();
+    }
+
+    const NAV_BTN = 'w-10 h-10 shrink-0 rounded-2xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 flex items-center justify-center transition touch-manipulation';
+    const ICON_PREV = '<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" /></svg>';
+    const ICON_NEXT = '<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" /></svg>';
+    const ICON_GEAR = '<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" /><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /></svg>';
+    const ICON_CAL = '<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>';
+    const ICON_TRASH = '<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>';
+
+    function renderPeriodNav({ withSettings }) {
+      const start = periodStartFor(viewPeriod);
+      const cur = currentPeriodIndex();
+      const isCurrent = viewPeriod === cur;
+      return `
+        <section class="rounded-3xl bg-gradient-to-br from-slate900 to-slate850 border border-slate-800 p-4 shadow-lg space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <button type="button" class="period-prev-btn ${NAV_BTN}" aria-label="Vorige periode">${ICON_PREV}</button>
+            <div class="text-center min-w-0">
+              <p class="text-xs font-medium uppercase tracking-wider ${isCurrent ? 'text-sky-400' : 'text-amber-300'}">
+                ${periodInfo(viewPeriod).nr ? periodName(viewPeriod) : 'Loonperiode'}${isCurrent ? ' · nu' : ''}
+              </p>
+              <p class="text-sm font-semibold text-white mt-0.5">${formatPeriodRange(start)}</p>
+              ${periodWeeksLabel(viewPeriod) ? `<p class="text-[11px] text-slate-400">${periodWeeksLabel(viewPeriod)}${periodInfo(viewPeriod).weeks === 1 ? ' · korte periode van 1 week' : ''}</p>` : ''}
+            </div>
+            <button type="button" class="period-next-btn ${NAV_BTN}" aria-label="Volgende periode">${ICON_NEXT}</button>
+          </div>
+          ${!isCurrent || withSettings ? `
+          <div class="flex gap-2">
+            ${!isCurrent ? '<button type="button" class="period-today-btn flex-1 py-2 px-3 rounded-2xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/30 text-amber-200 text-xs font-semibold transition touch-manipulation min-h-[40px]">Naar huidige periode</button>' : ''}
+            ${withSettings ? `
+            <button type="button" id="toggle-settings-btn" class="flex-1 inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-2xl text-xs font-semibold border transition touch-manipulation min-h-[40px] ${
+              settingsSection ? 'bg-sky-500 text-slate-950 border-sky-400' : 'bg-slate-800 hover:bg-slate-700 text-slate-200 border-slate-700'
+            }">${ICON_GEAR}<span>Instellingen</span></button>` : ''}
+          </div>` : ''}
+        </section>`;
+    }
+
+    function renderBanners() {
+      let html = '';
+      if (IS_IOS && !IS_STANDALONE && !installHintWeg) {
+        html += `
+        <section class="rounded-3xl bg-sky-950/50 border border-sky-500/30 p-4 space-y-2">
+          <div class="flex items-start justify-between gap-2">
+            <p class="text-sm font-bold text-sky-200">Zet de app op je beginscherm</p>
+            <button type="button" class="install-hint-close text-xs text-slate-400 px-1">Sluiten</button>
+          </div>
+          <p class="text-xs text-sky-100/90 leading-relaxed">Tik onderin Safari op <strong>Delen</strong> (vierkantje met pijl) en kies <strong>Zet op beginscherm</strong>. Dan opent hij als echte app, schermvullend en ook zonder internet.</p>
+          <p class="text-[11px] text-sky-200/70">Belangrijk: je gegevens staan in de app op je beginscherm. Gebruik die, niet Safari zelf.</p>
+        </section>`;
+      }
+      if (hasDemoShifts()) {
+        html += `
+        <section class="rounded-3xl bg-amber-950/40 border border-amber-500/30 p-4 flex items-center justify-between gap-3">
+          <p class="text-xs text-amber-200 leading-relaxed">Er staan nog <strong>voorbeelddiensten</strong> in je gegevens. Die tellen mee in de totalen.</p>
+          <button type="button" class="remove-demo-btn shrink-0 py-2 px-3 rounded-2xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/40 text-amber-100 text-xs font-semibold transition touch-manipulation min-h-[40px]">Verwijderen</button>
+        </section>`;
+      }
+      const now = Date.now();
+      const teBevestigen = state.shifts.filter((s) => s.gepland && shiftEndDate(s).getTime() <= now);
+      if (teBevestigen.length) {
+        html += `
+        <section class="rounded-3xl bg-sky-950/50 border border-sky-500/30 p-4 flex items-center justify-between gap-3">
+          <p class="text-xs text-sky-200 leading-relaxed"><strong>${teBevestigen.length} geplande dienst${teBevestigen.length === 1 ? '' : 'en'}</strong> ${teBevestigen.length === 1 ? 'is' : 'zijn'} voorbij. Bevestig of pas aan, dan telt ${teBevestigen.length === 1 ? 'hij' : 'ze'} mee.</p>
+          <button type="button" class="confirm-all-btn shrink-0 py-2 px-3 rounded-2xl bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/40 text-sky-100 text-xs font-semibold transition touch-manipulation min-h-[40px]">Alles bevestigen</button>
+        </section>`;
+      }
+      return html;
+    }
+
+    function renderEmptyPeriod(sum) {
+      const nothing = state.shifts.length === 0;
+      return `
+        <section class="${CARD} p-6 text-center space-y-3">
+          <p class="text-sm font-semibold text-slate-200">${sum.planned.length ? 'Nog geen bevestigde diensten in deze periode' : 'Nog geen diensten in deze periode'}</p>
+          <p class="text-xs text-slate-400">${sum.planned.length ? `Er ${sum.planned.length === 1 ? 'staat 1 geplande dienst' : `staan ${sum.planned.length} geplande diensten`} klaar: ${formatHours(sum.geplandUren)} · ${formatEuro(sum.geplandBruto)}.` : 'Registreer je diensten via het tabblad <strong>Uren</strong>.'}</p>
+          <div class="flex flex-col gap-2 pt-1">
+            <button type="button" class="go-uren-btn ${BTN_PRIMARY}">${sum.planned.length ? 'Naar Uren' : 'Dienst toevoegen'}</button>
+            ${nothing ? `<button type="button" class="load-demo-btn ${BTN_SECONDARY}">Voorbeelddiensten laden</button>` : ''}
+          </div>
+        </section>`;
+    }
+
+    /**
+     * =========================================================================
+     * TABBLAD OVERZICHT
+     * =========================================================================
+     */
+    function renderOverzichtTab() {
+      const sum = summarizePeriod(viewPeriod);
+      const r = sum.tarief;
+      const t = r.toeslagen;
+      const saldoKleur = sum.saldo >= 0 ? 'text-emerald-400' : 'text-amber-300';
+      const lopend = lopendSaldo(viewPeriod);
+      const nietGewerkt = sum.verlofUren + sum.vakantieUren + sum.ziekUren;
+
+      let html = renderPeriodNav({ withSettings: true });
+      if (settingsSection) html += renderSettings();
+      html += renderBanners();
+
+      if (sum.shifts.length === 0) {
+        html += renderEmptyPeriod(sum);
+      } else {
+        const splitParts = [
+          sum.gewerktUren ? `gewerkt ${formatHours(sum.gewerktUren)}` : '',
+          sum.verlofUren ? `verlof ${formatHours(sum.verlofUren)}` : '',
+          sum.vakantieUren ? `vakantie ${formatHours(sum.vakantieUren)}` : '',
+          sum.ziekUren ? `ziek ${formatHours(sum.ziekUren)}` : ''
+        ].filter(Boolean).join(' · ');
+
+        html += `
+        <section class="grid grid-cols-2 gap-3">
+          <div class="${CARD}">
+            <p class="text-xs text-slate-400 font-medium">${nietGewerkt > 0 ? 'Uren (incl. verlof)' : 'Netto gewerkt'}</p>
+            <p class="text-2xl font-extrabold text-white mt-1">${formatHours(sum.urenTotaal)}</p>
+            ${nietGewerkt > 0 ? `<p class="text-[11px] text-rose-300 mt-1 leading-snug">${splitParts}</p>` : ''}
+            <p class="text-xs mt-1.5 font-medium ${saldoKleur}">${formatSigned(sum.saldo)} t.o.v. ${formatNum(sum.contract)} u contract</p>
+            ${lopend !== null ? `<p class="text-[11px] mt-1 ${lopend >= 0 ? 'text-emerald-300/80' : 'text-amber-200/80'}">Lopend saldo: ${formatSigned(lopend)}</p>` : ''}
+          </div>
+          <div class="rounded-3xl bg-gradient-to-br from-sky-950/70 to-slate900 border border-sky-500/30 p-4">
+            <p class="text-xs text-sky-300 font-medium">Bruto totaal (indicatie)</p>
+            <p class="text-2xl font-extrabold text-white mt-1">${formatEuro(sum.bruto)}</p>
+            <p class="text-xs text-slate-300 mt-1.5">Basis: ${formatEuro(sum.basisLoonBedrag)}</p>
+            ${sum.planned.length ? `<p class="text-[11px] text-sky-200/80 mt-1">Met ${sum.planned.length} gepland: ${formatEuro(sum.bruto + sum.geplandBruto)}</p>` : ''}
+          </div>
+          <div class="${CARD}">
+            <p class="text-xs text-slate-400 font-medium">Totaal toeslagen</p>
+            <p class="text-xl font-bold text-emerald-400 mt-1">${formatEuro(sum.toeslagenTotaal)}</p>
+            <p class="text-xs text-slate-400 mt-1">ORT, feestdag, pilot, verschuiving, overwerk</p>
+          </div>
+          <div class="${CARD}">
+            <p class="text-xs text-slate-400 font-medium">Reiskosten (${sum.shifts.filter((x) => x.soort === 'dienst' || x.soort === 'nietingezet').length}x)</p>
+            <p class="text-xl font-bold text-sky-300 mt-1">${formatEuro(sum.reiskostenBedrag)}</p>
+            <p class="text-xs text-slate-400 mt-1">${r.retourKm} km × ${formatEuro(r.reiskostenPerKm)}</p>
+          </div>
+        </section>
+
+        <section class="${CARD} space-y-3">
+          <div class="flex items-center justify-between">
+            <h2 class="text-sm font-bold text-white">${sum.pilotModus ? 'Uren boven/onder contract (pilot)' : 'Meer-, over- en minuren'}</h2>
+            <span class="text-xs text-slate-400">${sum.afgelopen ? 'periode afgerond' : 'periode loopt nog'}</span>
+          </div>
+          ${sum.pilotModus ? `
+          <div class="grid grid-cols-3 gap-2 text-center">
+            <div class="rounded-2xl bg-slate950/60 border border-slate-800 px-2 py-2.5">
+              <p class="text-[11px] text-slate-400">Boven contract</p>
+              <p class="text-sm font-bold ${sum.pilotMeerOverig > 0 ? 'text-emerald-400' : 'text-white'} mt-0.5">${formatHours(sum.pilotMeerOverig)}</p>
+              <p class="text-[10px] text-slate-500">+${t.pilotFmt}% toeslag</p>
+            </div>
+            <div class="rounded-2xl bg-slate950/60 border border-slate-800 px-2 py-2.5">
+              <p class="text-[11px] text-slate-400">Roostervrije dag</p>
+              <p class="text-sm font-bold ${sum.pilotMeerRoostervrij > 0 ? 'text-emerald-400' : 'text-white'} mt-0.5">${formatHours(sum.pilotMeerRoostervrij)}</p>
+              <p class="text-[10px] text-slate-500">+${t.pilotRoostervrij}% toeslag</p>
+            </div>
+            <div class="rounded-2xl bg-slate950/60 border border-slate-800 px-2 py-2.5">
+              <p class="text-[11px] text-slate-400">Onder contract</p>
+              <p class="text-sm font-bold ${sum.minuren > 0 ? 'text-amber-300' : 'text-white'} mt-0.5">${formatHours(sum.minuren)}</p>
+              <p class="text-[10px] text-slate-500">${state.settings.minurenDoorbetalen ? (sum.afgelopen ? 'doorbetaald' : 'na afloop betaald') : 'niet betaald'}</p>
+            </div>
+          </div>
+          <p class="text-[11px] text-slate-500">Contract deze periode: ${formatNum(sum.contract)} u. Toeslag over elk uur daarboven; uren op een roostervrije dag tellen eerst mee voor de 35%.</p>` : `
+          <div class="grid grid-cols-3 gap-2 text-center">
+            <div class="rounded-2xl bg-slate950/60 border border-slate-800 px-2 py-2.5">
+              <p class="text-[11px] text-slate-400">Meeruren</p>
+              <p class="text-sm font-bold text-white mt-0.5">${formatHours(sum.meeruren)}</p>
+              <p class="text-[10px] text-slate-500">tot ${formatNum(sum.overwerkGrens)} u</p>
+            </div>
+            <div class="rounded-2xl bg-slate950/60 border border-slate-800 px-2 py-2.5">
+              <p class="text-[11px] text-slate-400">Overuren</p>
+              <p class="text-sm font-bold ${sum.overuren > 0 ? 'text-emerald-400' : 'text-white'} mt-0.5">${formatHours(sum.overuren)}</p>
+              <p class="text-[10px] text-slate-500">+${t.overwerk}% toeslag</p>
+            </div>
+            <div class="rounded-2xl bg-slate950/60 border border-slate-800 px-2 py-2.5">
+              <p class="text-[11px] text-slate-400">Minuren</p>
+              <p class="text-sm font-bold ${sum.minuren > 0 ? 'text-amber-300' : 'text-white'} mt-0.5">${formatHours(sum.minuren)}</p>
+              <p class="text-[10px] text-slate-500">${state.settings.minurenDoorbetalen ? (sum.afgelopen ? 'doorbetaald' : 'na afloop betaald') : 'niet betaald'}</p>
+            </div>
+          </div>`}
+        </section>
+
+        ${renderWeekTotals(sum)}
+        ${renderVerdeling(sum)}
+        ${renderSpecificatie(sum)}`;
+      }
+
+      html += renderLoonstrook(sum);
+      html += `
+        <section class="${CARD} space-y-3">
+          <h2 class="text-sm font-bold text-white">Agenda &amp; gegevens</h2>
+          <p class="text-xs text-slate-400">Je gegevens staan alleen op dit apparaat. Maak af en toe een back-up.</p>
+          <button type="button" id="export-ics-btn" class="w-full ${BTN_SECONDARY} inline-flex items-center justify-center gap-2">${ICON_CAL}<span>Diensten van deze periode naar agenda (.ics)</span></button>
+          <div class="grid grid-cols-2 gap-2.5">
+            <button type="button" id="export-csv-btn" class="${BTN_SECONDARY}">CSV deze periode</button>
+            <button type="button" id="export-json-btn" class="${BTN_SECONDARY}">Back-up maken</button>
+          </div>
+          <button type="button" id="import-json-btn" class="w-full ${BTN_SECONDARY}">Back-up terugzetten</button>
+          <button type="button" id="reset-data-btn" class="w-full py-3 px-4 rounded-2xl bg-rose-950/60 hover:bg-rose-900/60 border border-rose-500/30 text-rose-200 text-sm font-semibold transition touch-manipulation min-h-[48px]">Alles wissen</button>
+        </section>
+        <p class="text-[11px] text-slate-500 leading-relaxed px-1">
+          Let op: alle bedragen zijn een indicatie op basis van je eigen instellingen, geen officiële loonberekening.
+          Je loonstrook is altijd leidend. Bedragen zijn bruto, vóór belasting en premies.
+        </p>`;
+      return html;
+    }
+
+    function renderWeekTotals(sum) {
+      const doel = sum.contract / sum.weeks;
+      const weeks = calculateWeekTotals(sum);
+      return `
+        <section class="${CARD} space-y-3">
+          <div class="flex items-center justify-between">
+            <h2 class="text-sm font-bold text-white">Per week</h2>
+            <span class="text-xs text-slate-400">doel ${formatHours(doel)} per week</span>
+          </div>
+          <div class="space-y-2.5">
+            ${weeks.map((w) => {
+              const pct = doel > 0 ? Math.min(100, (w.uren / doel) * 100) : 0;
+              const saldo = w.uren - doel;
+              return `
+              <div class="rounded-2xl bg-slate950/60 border border-slate-800/80 px-3 py-2.5 space-y-1.5">
+                <div class="flex items-center justify-between text-xs">
+                  <span class="text-slate-300"><strong class="text-white">Week ${weekNummer(w.nr, sum.start)}</strong> · ${formatShortDate(w.start)} – ${formatShortDate(w.eind)}</span>
+                  <span class="font-semibold text-white">${formatHours(w.uren)}</span>
+                </div>
+                <div class="h-2 w-full rounded-full bg-slate-800 overflow-hidden">
+                  <div style="width: ${pct.toFixed(0)}%" class="h-full ${saldo > 0.005 ? 'bg-emerald-400' : 'bg-sky-400'}"></div>
+                </div>
+                <div class="flex items-center justify-between text-[11px] text-slate-400">
+                  <span>${w.diensten} registratie${w.diensten === 1 ? '' : 's'} · ${formatEuro(w.bruto)}</span>
+                  <span class="${saldo >= 0 ? 'text-emerald-400' : 'text-amber-300'}">${formatSigned(saldo)}</span>
+                </div>
+              </div>`;
+            }).join('')}
+          </div>
+        </section>`;
+    }
+
+    function renderVerdeling(sum) {
+      const t = sum.tarief.toeslagen;
+      const total = Math.max(0.01, sum.dagUren + sum.avondUren + sum.nachtUren + sum.weekendUren);
+      const p = (v) => ((v / total) * 100).toFixed(0);
+      const rows = [
+        ['bg-sky-400', 'Dag (ma-vr)', sum.dagUren],
+        ['bg-indigo-400', `Avond (${t.avond}%)`, sum.avondUren],
+        ['bg-violet-500', `Nacht (${t.nacht}%)`, sum.nachtUren],
+        ['bg-emerald-400', `Weekend (${t.weekend}%)`, sum.weekendUren]
+      ];
+      return `
+        <section class="${CARD} space-y-3.5">
+          <div class="flex items-center justify-between">
+            <h2 class="text-sm font-bold text-white">Verdeling netto uren</h2>
+            <span class="text-xs text-slate-400">${sum.aantalDiensten} registratie${sum.aantalDiensten === 1 ? '' : 's'}</span>
+          </div>
+          <div class="h-3 w-full rounded-full bg-slate-800 overflow-hidden flex">
+            <div style="width: ${p(sum.dagUren)}%" class="bg-sky-400 h-full"></div>
+            <div style="width: ${p(sum.avondUren)}%" class="bg-indigo-400 h-full"></div>
+            <div style="width: ${p(sum.nachtUren)}%" class="bg-violet-500 h-full"></div>
+            <div style="width: ${p(sum.weekendUren)}%" class="bg-emerald-400 h-full"></div>
+          </div>
+          <div class="grid grid-cols-2 gap-2.5 text-xs">
+            ${rows.map(([kleur, label, uren]) => `
+            <div class="flex items-center justify-between gap-1 rounded-2xl bg-slate950/60 border border-slate-800/80 px-3 py-2">
+              <span class="flex items-center gap-2 text-slate-300"><span class="w-2.5 h-2.5 shrink-0 rounded-full ${kleur}"></span>${label}</span>
+              <span class="font-semibold text-white whitespace-nowrap">${formatHours(uren)}</span>
+            </div>`).join('')}
+          </div>
+        </section>`;
+    }
+
+    function renderSpecificatie(sum) {
+      const r = sum.tarief;
+      const t = r.toeslagen;
+      const regels = [
+        [`Avondtoeslag (${t.avond}%)`, `${formatHours(sum.avondUren)} · ma-vr 18:00–24:00`, sum.avondToeslagBedrag, 'text-slate-100', true],
+        [`Nachttoeslag (${t.nacht}%)`, `${formatHours(sum.nachtUren)} · ma-vr 00:00–07:00`, sum.nachtToeslagBedrag, 'text-slate-100', true],
+        [`Weekendtoeslag (${t.weekend}%)`, `${formatHours(sum.weekendUren)} · za 00:00–zo 24:00`, sum.weekendToeslagBedrag, 'text-slate-100', true],
+        [`Feestdagtoeslag (${t.feestdag}%)`, `${formatHours(sum.feestdagUren)} · stapelt op ORT`, sum.feestdagToeslagBedrag, 'text-amber-300', true],
+        [`Oudjaarsdag na 16:00 (${t.oudjaarNa16}%)`, `${formatHours(sum.oudjaarUren)} · stapelt op ORT`, sum.oudjaarToeslagBedrag, 'text-amber-300', true],
+        ['Pilotrooster (Roostervrij / FMT)', `${formatHours(sum.pilotUren)} · extra pilottoeslag`, sum.pilotToeslagBedrag, 'text-sky-300', !sum.pilotModus],
+        [`Pilot: uren boven contract (${t.pilotFmt}%)`, `${formatHours(sum.pilotMeerOverig)} boven ${formatNum(sum.contract)} u`, sum.pilotMeerOverig * (t.pilotFmt / 100) * r.basisUurloon, 'text-sky-300', sum.pilotModus],
+        [`Pilot: roostervrije dag (${t.pilotRoostervrij}%)`, `${formatHours(sum.pilotMeerRoostervrij)} boven contract op roostervrije dag`, sum.pilotMeerRoostervrij * (t.pilotRoostervrij / 100) * r.basisUurloon, 'text-sky-300', sum.pilotModus],
+        ['Verschuivingstoeslag', `${formatHours(sum.verschuivingUren)} · dienst later bekend`, sum.verschuivingBedrag, 'text-sky-300', sum.verschuivingBedrag > 0],
+        [`Overwerktoeslag (${t.overwerk}%)`, `${formatHours(sum.overuren)} boven ${formatNum(sum.overwerkGrens)} u`, sum.overwerkBedrag, 'text-emerald-300', sum.overwerkBedrag > 0],
+        [`Aanvulling minimaal ${r.minimumUren} uur`, 'korte diensten aangevuld (art. 45)', sum.minimumBedrag, 'text-slate-100', sum.minimumBedrag > 0],
+        ['Opgeroepen, niet ingezet', `${r.minimumUren} basisuurlonen per keer`, sum.oproepBedrag, 'text-slate-100', sum.oproepBedrag > 0],
+        ['Minuren doorbetaald', `${formatHours(sum.minuren)} onder ${formatNum(sum.contract)} u contract`, sum.minurenBedrag, 'text-amber-300', sum.minurenBedrag > 0],
+        ['Calamiteiten- / buitengewoon verlof', `${formatHours(sum.verlofUren)} · ${state.settings.verlofMetToeslagen ? 'incl. toeslagen' : 'basisuurloon'} (al in totaal)`, sum.verlofBedrag, 'text-rose-300', sum.verlofUren > 0],
+        ['Vakantie', `${formatHours(sum.vakantieUren)} · doorbetaald (al in totaal)`, sum.vakantieBedrag, 'text-rose-300', sum.vakantieUren > 0],
+        [`Ziek (${r.ziektePct}%)`, `${formatHours(sum.ziekUren)} · doorbetaald (al in totaal)`, sum.ziekBedrag, 'text-rose-300', sum.ziekUren > 0]
+      ].filter((x) => x[4]);
+      return `
+        <section class="${CARD} space-y-3">
+          <h2 class="text-sm font-bold text-white">Specificatie</h2>
+          <div class="divide-y divide-slate-800/90 text-sm">
+            ${regels.map(([titel, sub, bedrag, kleur]) => `
+            <div class="py-2.5 flex items-center justify-between gap-2">
+              <div><p class="font-medium text-slate-200">${titel}</p><p class="text-xs text-slate-400">${sub}</p></div>
+              <span class="font-semibold ${kleur} whitespace-nowrap">${formatEuro(bedrag)}</span>
+            </div>`).join('')}
+            <div class="py-2.5 flex items-center justify-between gap-2">
+              <div><p class="font-medium text-slate-200">Vakantiegeld opbouw (${r.vakantiegeldPct}%)</p><p class="text-xs text-slate-400">niet in totaal · wordt uiterlijk in juni betaald</p></div>
+              <span class="font-semibold text-violet-300 whitespace-nowrap">${formatEuro(sum.vakantiegeld)}</span>
+            </div>
+            <div class="py-2.5 flex items-center justify-between gap-2">
+              <div><p class="font-medium text-slate-200">Vakantie-uren opbouw</p><p class="text-xs text-slate-400">over ${formatHours(Math.min(sum.betaaldeUren, 36 * sum.weeks))} betaalde uren · saldo bij Jaar</p></div>
+              <span class="font-semibold text-violet-300 whitespace-nowrap">+${formatHours(sum.vakantieOpbouw)}</span>
+            </div>
+          </div>
+        </section>`;
+    }
+
+    function renderLoonstrook(sum) {
+      const ls = state.loonstroken[sum.start] || { bruto: null, reiskosten: null };
+      const appLoon = sum.brutoExclReis;
+      const verschilLoon = ls.bruto === null ? null : ls.bruto - appLoon;
+      const verschilReis = ls.reiskosten === null ? null : ls.reiskosten - sum.reiskostenBedrag;
+      const vk = (v) => (v === null ? '' : Math.abs(v) < 0.01 ? 'text-emerald-400' : v < 0 ? 'text-rose-300' : 'text-sky-300');
+      const vt = (v) => (v === null ? '—' : Math.abs(v) < 0.01 ? 'klopt' : `${v > 0 ? '+' : '−'}${formatEuro(Math.abs(v))}`);
+      return `
+        <form id="loonstrook-form" class="${CARD} space-y-3">
+          <div>
+            <h2 class="text-sm font-bold text-white">Vergelijk met je loonstrook</h2>
+            <p class="text-xs text-slate-400 mt-0.5">Vul in wat er voor deze periode is uitbetaald. Een minteken betekent: je kreeg minder dan de app berekent.</p>
+          </div>
+          <div class="grid grid-cols-2 gap-2.5">
+            <div>
+              <label class="${LABEL}" for="ls-bruto">Bruto loon (€)</label>
+              <input id="ls-bruto" name="bruto" type="number" step="0.01" inputmode="decimal" value="${ls.bruto ?? ''}" placeholder="excl. reiskosten" class="${INPUT} px-3 placeholder:text-slate-600" />
+            </div>
+            <div>
+              <label class="${LABEL}" for="ls-reis">Reiskosten (€)</label>
+              <input id="ls-reis" name="reiskosten" type="number" step="0.01" inputmode="decimal" value="${ls.reiskosten ?? ''}" placeholder="optioneel" class="${INPUT} px-3 placeholder:text-slate-600" />
+            </div>
+          </div>
+          <div class="grid grid-cols-2 gap-2.5 text-xs">
+            <div class="rounded-2xl bg-slate950/60 border border-slate-800 px-3 py-2">
+              <p class="text-slate-400">App: ${formatEuro(appLoon)}</p>
+              <p class="font-bold mt-0.5 ${vk(verschilLoon)}">Verschil: ${vt(verschilLoon)}</p>
+            </div>
+            <div class="rounded-2xl bg-slate950/60 border border-slate-800 px-3 py-2">
+              <p class="text-slate-400">App: ${formatEuro(sum.reiskostenBedrag)}</p>
+              <p class="font-bold mt-0.5 ${vk(verschilReis)}">Verschil: ${vt(verschilReis)}</p>
+            </div>
+          </div>
+          ${!sum.afgelopen ? '<p class="text-[11px] text-amber-200/80">Deze periode loopt nog: vergelijk pas als al je diensten erin staan.</p>' : ''}
+          <button type="submit" class="w-full ${BTN_SECONDARY}">Loonstrook opslaan</button>
+        </form>`;
+    }
+
+    /**
+     * =========================================================================
+     * INSTELLINGEN
+     * =========================================================================
+     */
+    function renderSettings() {
+      const tabs = [
+        ['tarieven', 'Loon & toeslagen'],
+        ['algemeen', 'Algemeen'],
+        ['herinnering', NATIVE ? 'Meldingen & slot' : 'Meldingen'],
+        ['sjablonen', 'Snelknoppen']
+      ];
+      let body = '';
+      if (settingsSection === 'tarieven') body = renderTarievenForm();
+      else if (settingsSection === 'algemeen') body = renderAlgemeenForm();
+      else if (settingsSection === 'herinnering') body = renderHerinneringForm();
+      else body = renderSjablonenBeheer();
+      return `
+        <section class="rounded-3xl bg-slate900 border border-sky-500/30 p-4 space-y-4 shadow-xl" id="settings-panel">
+          <div class="flex items-center justify-between">
+            <h2 class="text-sm font-bold text-sky-300">Instellingen</h2>
+            <button type="button" id="close-settings-btn" class="text-xs text-slate-400 hover:text-white px-2 py-1">Sluiten</button>
+          </div>
+          <div class="grid grid-cols-2 gap-1.5">
+            ${tabs.map(([key, label]) => `
+            <button type="button" data-settings="${key}" class="settings-tab-btn py-2 px-2 rounded-2xl text-xs font-semibold border transition touch-manipulation min-h-[40px] ${
+              settingsSection === key ? 'bg-sky-500/20 text-sky-200 border-sky-400/40' : 'bg-slate-950/60 text-slate-400 border-slate-800 hover:text-slate-200'
+            }">${label}</button>`).join('')}
+          </div>
+          ${body}
+        </section>`;
+    }
+
+    function numField(label, name, value, step, extraCls = '') {
+      return `
+        <div class="${extraCls}">
+          <label class="${LABEL}" for="set-${name}">${label}</label>
+          <input id="set-${name}" type="number" step="${step}" min="0" name="${name}" value="${value}" required class="${INPUT} px-3" />
+        </div>`;
+    }
+
+    function renderTarievenForm() {
+      const list = state.settings.tarieven;
+      if (editingTariefIdx < 0 || editingTariefIdx >= list.length) editingTariefIdx = list.length - 1;
+      const tr = list[editingTariefIdx];
+      const t = tr.toeslagen;
+      const isFirst = editingTariefIdx === 0;
+      return `
+        <div class="space-y-2">
+          <p class="text-xs text-slate-400">Verandert je loon of de cao? Maak nieuwe tarieven met een ingangsdatum. Oudere periodes blijven dan met de oude tarieven gerekend.</p>
+          <div class="flex flex-wrap gap-1.5">
+            ${list.map((x, i) => `
+            <button type="button" data-tarief-idx="${i}" class="tarief-select-btn px-3 py-2 rounded-2xl text-xs font-semibold border transition touch-manipulation ${
+              i === editingTariefIdx ? 'bg-sky-500/20 text-sky-200 border-sky-400/40' : 'bg-slate-950/60 text-slate-400 border-slate-800'
+            }">${tariefLabel(x)}<span class="block text-[10px] font-normal opacity-80">${formatEuro(x.basisUurloon)} p/u</span></button>`).join('')}
+            <button type="button" id="tarief-new-btn" class="px-3 py-2 rounded-2xl border border-dashed border-sky-400/40 text-xs font-semibold text-sky-300 transition touch-manipulation">+ Nieuwe tarieven</button>
+          </div>
+        </div>
+        <form id="tarief-form" class="space-y-4">
+          <div>
+            <label class="${LABEL}" for="set-vanaf">Geldig vanaf</label>
+            ${isFirst
+              ? '<p class="text-sm text-slate-300 rounded-2xl bg-slate950/60 border border-slate-800 px-3.5 py-2.5">Het begin (geldt voor alles vóór de volgende ingangsdatum)</p><input type="hidden" name="vanaf" value="2000-01-01" />'
+              : `<input id="set-vanaf" type="date" name="vanaf" value="${tr.vanaf}" required class="${INPUT} px-3.5" />`}
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            ${numField('Basis uurloon (€)', 'basisUurloon', tr.basisUurloon, '0.01')}
+            ${numField('Contracturen (4 wk)', 'contractUren', tr.contractUren, '0.5')}
+            ${numField('Reiskosten / km (€)', 'reiskostenPerKm', tr.reiskostenPerKm, '0.01')}
+            ${numField('Retourafstand (km)', 'retourKm', tr.retourKm, '0.5')}
+            ${numField('Overwerk vanaf (u/periode)', 'overwerkGrens', tr.overwerkGrens, '0.5')}
+            ${numField('Minimum per dienst (u)', 'minimumUren', tr.minimumUren, '0.5')}
+            ${numField('Vakantiegeld (%)', 'vakantiegeldPct', tr.vakantiegeldPct, '0.01')}
+            ${numField('Loon bij ziekte (%)', 'ziektePct', tr.ziektePct, '1')}
+          </div>
+          <div class="pt-1 border-t border-slate-800">
+            <p class="text-xs font-semibold text-slate-300 mb-2.5 mt-3">Toeslagpercentages (%)</p>
+            <div class="grid grid-cols-2 gap-3">
+              ${numField('Avond (18-24u)', 't_avond', t.avond, '0.5')}
+              ${numField('Nacht (00-07u)', 't_nacht', t.nacht, '0.5')}
+              ${numField('Weekend (za-zo)', 't_weekend', t.weekend, '0.5')}
+              ${numField('Feestdag', 't_feestdag', t.feestdag, '0.5')}
+              ${numField('Oudjaar &gt;16:00', 't_oudjaarNa16', t.oudjaarNa16, '0.5')}
+              ${numField('Overwerk', 't_overwerk', t.overwerk, '0.5')}
+              ${numField('Pilot Roostervrij', 't_pilotRoostervrij', t.pilotRoostervrij, '0.5')}
+              ${numField('Pilot FMT', 't_pilotFmt', t.pilotFmt, '0.5')}
+              ${numField('Verschuiving 28–8 d', 't_verschuiving5', t.verschuiving5, '0.5')}
+              ${numField('Verschuiving 7–2 d', 't_verschuiving10', t.verschuiving10, '0.5')}
+              ${numField('Verschuiving 1–0 d', 't_verschuiving20', t.verschuiving20, '0.5', 'col-span-2')}
+            </div>
+          </div>
+          <button type="submit" class="${BTN_PRIMARY}">Tarieven opslaan</button>
+          ${!isFirst ? '<button type="button" id="tarief-delete-btn" class="w-full py-2.5 px-4 rounded-2xl text-rose-300 hover:text-rose-200 text-xs font-semibold">Deze tarieven verwijderen</button>' : ''}
+        </form>`;
+    }
+
+    function renderAlgemeenForm() {
+      const s = state.settings;
+      const checkbox = (name, checked, titel, uitleg) => `
+        <label class="flex items-start gap-3 rounded-2xl bg-slate950/60 border border-slate-800 px-3.5 py-3 cursor-pointer">
+          <input type="checkbox" name="${name}" ${checked ? 'checked' : ''} class="mt-0.5 w-5 h-5 accent-sky-500 shrink-0" />
+          <span><span class="block text-sm font-medium text-slate-200">${titel}</span><span class="block text-[11px] text-slate-400 mt-0.5">${uitleg}</span></span>
+        </label>`;
+      return `
+        <form id="algemeen-form" class="space-y-4">
+          <div class="space-y-2">
+            <p class="text-xs font-semibold text-slate-300">Periode-indeling</p>
+            <label class="flex items-start gap-3 rounded-2xl bg-slate950/60 border border-slate-800 px-3.5 py-3 cursor-pointer">
+              <input type="radio" name="periodeModus" value="branche" ${s.periodeModus !== 'eigen' ? 'checked' : ''} class="mt-0.5 w-5 h-5 accent-sky-500 shrink-0" />
+              <span><span class="block text-sm font-medium text-slate-200">Beveiligingsbranche (standaard)</span>
+              <span class="block text-[11px] text-slate-400 mt-0.5">Periode 1 t/m 13 volgen de weeknummers (week 1–4, 5–8, …). Heeft een jaar 53 weken, dan is week 53 periode 14.</span></span>
+            </label>
+            <label class="flex items-start gap-3 rounded-2xl bg-slate950/60 border border-slate-800 px-3.5 py-3 cursor-pointer">
+              <input type="radio" name="periodeModus" value="eigen" ${s.periodeModus === 'eigen' ? 'checked' : ''} class="mt-0.5 w-5 h-5 accent-sky-500 shrink-0" />
+              <span class="flex-1"><span class="block text-sm font-medium text-slate-200">Eigen startdatum</span>
+              <span class="block text-[11px] text-slate-400 mt-0.5 mb-2">Elke 28 dagen vanaf deze datum een nieuwe periode.</span>
+              <input id="set-periodeStart" type="date" name="periodeStart" value="${s.periodeStart}" class="${INPUT} px-3" /></span>
+            </label>
+          </div>
+          ${checkbox('verlofMetToeslagen', s.verlofMetToeslagen, 'Toeslagen doorbetalen bij verlof, vakantie en ziekte', 'Ook de ORT en feestdagtoeslag van de gemiste dienst meerekenen. Uit: alleen basisuurloon.')}
+          ${checkbox('pilotRegels', s.pilotRegels, 'Pilotrooster-regels (nieuwe roostersystematiek)', `Over elk uur boven je contracturen in een periode ${tariefVoor(todayISO()).toeslagen.pilotFmt}% toeslag, op een roostervrije dag ${tariefVoor(todayISO()).toeslagen.pilotRoostervrij}%. De overwerktoeslag vanaf 152 uur en de verschuivingstoeslag vervallen. Uit: de gewone CAO-regels.`)}
+          ${checkbox('minurenDoorbetalen', s.minurenDoorbetalen, 'Minuren doorbetalen', 'Werk je in een periode minder dan je contracturen, dan worden de ontbrekende uren aan het eind van de periode tegen basisuurloon meegeteld.')}
+          <div class="pt-1 border-t border-slate-800 grid grid-cols-2 gap-3">
+            <p class="col-span-2 text-xs font-semibold text-slate-300 mt-3">Lopend saldo plus-/minuren</p>
+            <div>
+              <label class="${LABEL}" for="set-saldoVanaf">Tellen vanaf</label>
+              <input id="set-saldoVanaf" type="date" name="saldoVanaf" value="${s.saldoVanaf}" required class="${INPUT} px-3" />
+            </div>
+            <div>
+              <label class="${LABEL}" for="set-saldoStartUren">Startsaldo (u, ± )</label>
+              <input id="set-saldoStartUren" type="number" step="0.25" name="saldoStartUren" value="${s.saldoStartUren}" class="${INPUT} px-3" />
+            </div>
+          </div>
+          <div class="pt-1 border-t border-slate-800 space-y-2">
+            <p class="text-xs font-semibold text-slate-300 mt-3">Pauze</p>
+            ${numField('Standaardpauze per dienst (min)', 'standaardPauze', s.standaardPauze, '5')}
+            <p class="text-[11px] text-slate-500">0 = er wordt standaard geen pauze van je uren afgetrokken. Wordt ingevuld bij een nieuwe dienst en bij het importeren van je rooster; per dienst kun je het altijd aanpassen.</p>
+            ${state.shifts.some((x) => x.pauzeMinuten > 0) ? `<button type="button" id="pauze-reset-btn" class="w-full py-2.5 px-3 rounded-2xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-100 text-xs font-semibold transition touch-manipulation min-h-[42px]">Pauze op 0 zetten bij alle bestaande diensten (${state.shifts.filter((x) => x.pauzeMinuten > 0).length})</button>` : ''}
+          </div>
+          <div class="pt-1 border-t border-slate-800">
+            <p class="text-xs font-semibold text-slate-300 mt-3 mb-2.5">Vakantie</p>
+            <div class="grid grid-cols-2 gap-3">
+              ${numField('Vakantie-uren per jaar (fulltime)', 'vakantieUrenPerJaar', s.vakantieUrenPerJaar, '0.1')}
+              ${numField('Extra uren dienstjaren', 'vakantieExtraUren', s.vakantieExtraUren, '0.1')}
+            </div>
+            <p class="text-[11px] text-slate-500 mt-1">CAO: fulltime 172,8 uur (24 dagen) per jaar, ±13,3 uur per periode. Parttime bouw je naar verhouding op over je betaalde uren; dat rekent de app zelf uit. Extra dagen bij een lang dienstverband (vanaf 5 jaar) vul je in als uren (1 dag = 7,2 u). Je startsaldo vul je in bij het tabblad Jaar.</p>
+          </div>
+          <button type="submit" class="${BTN_PRIMARY}">Opslaan</button>
+        </form>`;
+    }
+
+    function renderHerinneringForm() {
+      const h = state.settings.herinnering;
+      if (!NATIVE) {
+        return `<p class="text-xs text-slate-400 rounded-2xl bg-slate950/60 border border-slate-800 px-3.5 py-3">Meldingen en het app-slot werken alleen in de Android-app. ${IS_IOS ? 'Op de iPhone kun je wel de schermtijd- of app-vergrendeling van iOS gebruiken (lang drukken op het app-icoon → Vereis Face ID).' : ''}</p>`;
+      }
+      const lock = nativeLockEnabled();
+      return `
+        <form id="herinnering-form" class="space-y-3">
+          <label class="flex items-start gap-3 rounded-2xl bg-slate950/60 border border-slate-800 px-3.5 py-3 cursor-pointer">
+            <input type="checkbox" name="naDienst" ${h.naDienst ? 'checked' : ''} class="mt-0.5 w-5 h-5 accent-sky-500 shrink-0" />
+            <span><span class="block text-sm font-medium text-slate-200">Melding na een geplande dienst</span>
+            <span class="block text-[11px] text-slate-400 mt-0.5">Een kwartier na het einde: "Klopt je dienst?" Zo bevestig je hem meteen.</span></span>
+          </label>
+          <label class="flex items-start gap-3 rounded-2xl bg-slate950/60 border border-slate-800 px-3.5 py-3 cursor-pointer">
+            <input type="checkbox" name="dagelijks" ${h.dagelijks ? 'checked' : ''} class="mt-0.5 w-5 h-5 accent-sky-500 shrink-0" />
+            <span class="flex-1"><span class="block text-sm font-medium text-slate-200">Dagelijkse herinnering</span>
+            <span class="block text-[11px] text-slate-400 mt-0.5">Elke dag op een vaste tijd: "Vergeet je uren niet."</span></span>
+            <input type="time" name="tijd" value="${h.tijd}" class="rounded-xl bg-slate-950 border border-slate-700 px-2 py-1.5 text-white w-[6.5rem]" />
+          </label>
+          <button type="submit" class="${BTN_PRIMARY}">Meldingen opslaan</button>
+        </form>
+        <div class="pt-3 border-t border-slate-800 space-y-2">
+          <p class="text-xs font-semibold text-slate-300">App beveiligen</p>
+          <p class="text-[11px] text-slate-400">Vraag om je vingerafdruk, gezicht of de pincode van je telefoon bij het openen van de app.</p>
+          <button type="button" id="lock-toggle-btn" class="w-full ${lock ? 'py-3 px-3 rounded-2xl bg-rose-950/60 hover:bg-rose-900/60 border border-rose-500/30 text-rose-200 text-sm font-semibold transition touch-manipulation min-h-[48px]' : BTN_SECONDARY}">
+            ${lock ? 'Slot uitzetten' : 'Slot aanzetten'}
+          </button>
+          <p class="text-[11px] ${lock ? 'text-emerald-400' : 'text-slate-500'}">${lock ? 'Het slot staat aan.' : 'Het slot staat uit.'}</p>
+        </div>`;
+    }
+
+    function renderSjablonenBeheer() {
+      const s = state.settings;
+      const cls = `${INPUT} px-2.5`;
+      return `
+        <div class="space-y-3" id="sjablonen">
+          <p class="text-xs text-slate-400">Snelknoppen verschijnen bovenaan het invulformulier bij Uren.</p>
+          <div class="space-y-2">
+            ${s.sjablonen.length === 0 ? '<p class="text-xs text-slate-500">Nog geen snelknoppen.</p>' : s.sjablonen.map((sj) => `
+            <div class="flex items-center justify-between gap-2 rounded-2xl bg-slate950/60 border border-slate-800 px-3 py-2">
+              <span class="text-sm text-slate-200"><strong class="text-white">${escapeHtml(sj.naam)}</strong> · ${sj.start}–${sj.eind} · ${sj.pauze} min</span>
+              <button type="button" data-sj-del="${escapeHtml(sj.id)}" class="sj-del-btn shrink-0 text-xs font-semibold text-rose-300 hover:text-rose-200 px-2 py-1.5">Verwijderen</button>
+            </div>`).join('')}
+          </div>
+          <div class="grid grid-cols-4 gap-2 pt-1 border-t border-slate-800">
+            <div class="col-span-4 mt-2"><label class="${LABEL}" for="sj-naam">Naam</label><input id="sj-naam" type="text" maxlength="20" placeholder="Bijv. Laat" class="${cls} placeholder:text-slate-500" /></div>
+            <div class="col-span-2"><label class="${LABEL}" for="sj-start">Start</label><input id="sj-start" type="time" value="15:00" class="${cls}" /></div>
+            <div class="col-span-2"><label class="${LABEL}" for="sj-eind">Eind</label><input id="sj-eind" type="time" value="23:00" class="${cls}" /></div>
+            <div class="col-span-2"><label class="${LABEL}" for="sj-pauze">Pauze (min)</label><input id="sj-pauze" type="number" min="0" step="5" value="${state.settings.standaardPauze}" class="${cls}" /></div>
+            <div class="col-span-2 flex items-end"><button type="button" id="sj-add-btn" class="w-full py-2.5 px-3 rounded-2xl bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/40 text-sky-200 text-sm font-semibold transition touch-manipulation min-h-[44px]">Toevoegen</button></div>
+          </div>
+        </div>`;
+    }
+
+    /**
+     * =========================================================================
+     * ROOSTER IMPORTEREN (PDF)
+     * Leest de tekst met pdf.js (alles op het toestel), zoekt per regel een datum
+     * en tijden (bijv. "16:00-00:00"), en koppelt regels zonder datum (samengevoegde
+     * cellen) aan de dichtstbijzijnde datum. Aansluitende stukken op één dag worden
+     * één dienst. Naam, adres en personeelsnummer worden niet gebruikt.
+     * =========================================================================
+     */
+    let importState = null; // { rows: [...], periode: 'tekst', gepland: true, pauze: 30 }
+
+    function loadPdfJs() {
+      if (window.pdfjsLib) return Promise.resolve(window.pdfjsLib);
+      return new Promise((resolve, reject) => {
+        const s = document.createElement('script');
+        s.src = 'pdfjs/pdf.min.js';
+        s.onload = () => {
+          window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'pdfjs/pdf.worker.min.js';
+          resolve(window.pdfjsLib);
+        };
+        s.onerror = () => reject(new Error('PDF-lezer kon niet geladen worden'));
+        document.head.appendChild(s);
+      });
+    }
+
+    async function pdfToLines(buffer) {
+      const pdfjs = await loadPdfJs();
+      // isEvalSupported uit: voorkomt uitvoeren van code uit kwaadaardige PDF-lettertypen
+      const doc = await pdfjs.getDocument({ data: buffer, isEvalSupported: false, disableFontFace: true, useSystemFonts: false }).promise;
+      const lines = [];
+      let offset = 0;
+      for (let p = 1; p <= doc.numPages; p++) {
+        const page = await doc.getPage(p);
+        const vp = page.getViewport({ scale: 1 });
+        const content = await page.getTextContent();
+        const items = content.items
+          .filter((it) => it.str && it.str.trim())
+          .map((it) => ({ str: it.str.trim(), x: it.transform[4], y: offset + (vp.height - it.transform[5]) }));
+        items.sort((a, b) => a.y - b.y || a.x - b.x);
+        for (const it of items) {
+          const line = lines.find((l) => Math.abs(l.y - it.y) < 3);
+          if (line) line.items.push(it); else lines.push({ y: it.y, items: [it] });
+        }
+        offset += vp.height + 50;
+      }
+      lines.forEach((l) => l.items.sort((a, b) => a.x - b.x));
+      lines.sort((a, b) => a.y - b.y);
+      return lines;
+    }
+
+    const RE_DATUM = /^(\d{1,2})[-./](\d{1,2})[-./](\d{4})$/;
+    const RE_TIJDEN = /(\d{1,2})[:.](\d{2})\s*[-–]\s*(\d{1,2})[:.](\d{2})/;
+    const pad2 = (n) => String(n).padStart(2, '0');
+
+    function soortUitTekst(t) {
+      const s = (t || '').toLowerCase();
+      if (/vakantie|\bvak\b|verlof\s*\(v\)/.test(s)) return 'vakantie';
+      if (/ziek/.test(s)) return 'ziek';
+      if (/calam/.test(s)) return 'calamiteit';
+      if (/buitengew|bijzonder\s*verlof|\bbv\b|kort\s*verzuim/.test(s)) return 'buitengewoon';
+      return 'dienst';
+    }
+
+    function parseRoosterLines(lines) {
+      // Kolomposities uit de koprij halen (indien aanwezig)
+      const kolom = {};
+      const kop = lines.find((l) => l.items.some((i) => /^datum$/i.test(i.str)) && l.items.some((i) => /^tijden?$/i.test(i.str)));
+      if (kop) {
+        kop.items.forEach((i) => {
+          const k = i.str.toLowerCase();
+          if (k.startsWith('werkplek')) kolom.werkplek = i.x;
+          else if (k.startsWith('tijd')) kolom.tijden = i.x;
+          else if (k.startsWith('v.type') || k === 'vtype' || k.startsWith('verlof')) kolom.vtype = i.x;
+          else if (k.startsWith('opmerking')) kolom.opm = i.x;
+        });
+      }
+      let periode = '';
+      const anchors = [];
+      const segmenten = [];
+      for (const line of lines) {
+        const tekst = line.items.map((i) => i.str).join(' ');
+        const pm = tekst.match(/Periode:\s*(\d{1,2}-\d{1,2}-\d{4})\s*tot\s*(\d{1,2}-\d{1,2}-\d{4})/i);
+        if (pm) periode = `${pm[1]} t/m ${pm[2]}`;
+        if (kop && line.y <= kop.y + 1) continue; // alles boven de tabel overslaan (naam, adres)
+        const datumItem = line.items.find((i) => RE_DATUM.test(i.str));
+        let iso = null;
+        if (datumItem) {
+          const [, d, m, y] = datumItem.str.match(RE_DATUM);
+          iso = `${y}-${pad2(m)}-${pad2(d)}`;
+          if (isValidISODate(iso)) anchors.push({ y: line.y, iso });
+          else iso = null;
+        }
+        const tijdItem = line.items.find((i) => RE_TIJDEN.test(i.str));
+        const inKolom = (i, van, tot) => (van === undefined || i.x >= van - 3) && (tot === undefined || i.x < tot - 3);
+        const rest = line.items.filter((i) => i !== datumItem && i !== tijdItem && !/^(maandag|dinsdag|woensdag|donderdag|vrijdag|zaterdag|zondag|\d{1,2})$/i.test(i.str));
+        const werkplek = rest.filter((i) => kop ? inKolom(i, kolom.werkplek, kolom.tijden) : (!tijdItem || i.x < tijdItem.x)).map((i) => i.str).join(' ');
+        const vtype = kop && kolom.vtype !== undefined ? rest.filter((i) => inKolom(i, kolom.vtype, kolom.opm)).map((i) => i.str).join(' ') : '';
+        const opm = kop && kolom.opm !== undefined ? rest.filter((i) => inKolom(i, kolom.opm)).map((i) => i.str).join(' ') : '';
+        if (tijdItem) {
+          const [, h1, m1, h2, m2] = tijdItem.str.match(RE_TIJDEN);
+          segmenten.push({ y: line.y, iso, start: `${pad2(h1 % 24)}:${m1}`, eind: `${pad2(h2 % 24)}:${m2}`, werkplek, vtype, opm });
+        } else if (iso && (vtype || /vakantie|ziek|verlof/i.test(werkplek))) {
+          // Verlofdag zonder tijden: wel tonen, tijden zelf invullen
+          segmenten.push({ y: line.y, iso, start: '', eind: '', werkplek, vtype, opm });
+        }
+      }
+      // Regels zonder datum (samengevoegde cel) koppelen aan de dichtstbijzijnde datum
+      for (const seg of segmenten) {
+        if (seg.iso || anchors.length === 0) continue;
+        let best = anchors[0];
+        for (const a of anchors) if (Math.abs(a.y - seg.y) < Math.abs(best.y - seg.y)) best = a;
+        if (Math.abs(best.y - seg.y) < 40) seg.iso = best.iso;
+      }
+      // Per dag aansluitende stukken samenvoegen (bijv. 15:00-21:00 + 21:00-23:00)
+      const perDag = {};
+      segmenten.filter((s) => s.iso).forEach((s) => { (perDag[s.iso] = perDag[s.iso] || []).push(s); });
+      const rows = [];
+      Object.keys(perDag).sort().forEach((iso) => {
+        const segs = perDag[iso].sort((a, b) => a.start.localeCompare(b.start));
+        for (const s of segs) {
+          const vorige = rows[rows.length - 1];
+          const notitie = [s.werkplek, s.opm].filter(Boolean).join(' · ');
+          if (vorige && vorige.datum === iso && s.start && vorige.eindTijd === s.start && soortUitTekst(s.vtype) === vorige.soort) {
+            vorige.eindTijd = s.eind;
+            if (notitie && !vorige.notitie.includes(notitie)) vorige.notitie = `${vorige.notitie} + ${notitie}`;
+            vorige.samengevoegd = true;
+            continue;
+          }
+          rows.push({
+            datum: iso, startTijd: s.start, eindTijd: s.eind, soort: soortUitTekst(`${s.vtype} ${s.werkplek}`),
+            notitie: notitie.slice(0, 80), vtype: s.vtype, samengevoegd: false
+          });
+        }
+      });
+      return { rows, periode };
+    }
+
+    function standaardPauze(row, pauze) {
+      if (!row.startTijd || !row.eindTijd) return 0;
+      // Pauze alleen bij diensten langer dan 5,5 uur (Arbeidstijdenwet)
+      return shiftDurationMin(row) > 330 ? pauze : 0;
+    }
+
+    function prepareImportRows(rows, pauze) {
+      return rows.map((r) => {
+        const bestaat = state.shifts.some((s) => s.datum === r.datum && s.startTijd === r.startTijd && s.eindTijd === r.eindTijd);
+        const compleet = isValidTime(r.startTijd) && isValidTime(r.eindTijd);
+        return { ...r, pauzeMinuten: standaardPauze(r, pauze), bestaat, compleet, gekozen: compleet && !bestaat };
+      });
+    }
+
+    function startRoosterImport() {
+      const input = document.getElementById('rooster-file-input');
+      input.value = '';
+      input.click();
+    }
+
+    async function handleRoosterFile(file) {
+      if (!file) return;
+      showToast('Rooster wordt gelezen…', 'info');
+      try {
+        const buffer = await file.arrayBuffer();
+        const lines = await pdfToLines(new Uint8Array(buffer));
+        const { rows, periode } = parseRoosterLines(lines);
+        if (rows.length === 0) {
+          showToast('Geen diensten gevonden. Is het een rooster-PDF met tekst (geen scan of foto)?', 'error');
+          return;
+        }
+        const pauze = state.settings.standaardPauze;
+        importState = { rows: prepareImportRows(rows, pauze), periode, gepland: true, pauze };
+        activeTab = 'uren';
+        editingShiftId = null;
+        render();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      } catch (err) {
+        console.error(err);
+        showToast('Dit bestand kon niet als PDF gelezen worden.', 'error');
+      }
+    }
+
+    function renderImportPanel() {
+      const st = importState;
+      const gekozen = st.rows.filter((r) => r.gekozen).length;
+      const totaalUren = st.rows.filter((r) => r.gekozen).reduce((sum, r) => sum + Math.max(0, shiftDurationMin(r) - r.pauzeMinuten) / 60, 0);
+      const cell = 'rounded-xl bg-slate-950 border border-slate-700 focus:border-sky-400 focus:outline-none px-1.5 py-1.5 text-white text-[15px] min-w-0 w-full';
+      return `
+        <section class="rounded-3xl bg-slate900 border border-sky-500/40 p-4 space-y-3 shadow-xl">
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <h2 class="text-sm font-bold text-sky-300">Rooster importeren</h2>
+              <p class="text-xs text-slate-400 mt-0.5">${st.rows.length} regel${st.rows.length === 1 ? '' : 's'} gevonden${st.periode ? ` · rooster ${escapeHtml(st.periode)}` : ''}. Controleer en pas aan waar nodig.</p>
+            </div>
+            <button type="button" id="import-cancel-btn" class="text-xs font-semibold text-slate-400 hover:text-white px-2 py-1 shrink-0">Annuleren</button>
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <label class="flex items-center gap-2 rounded-2xl bg-slate950/60 border border-slate-800 px-3 py-2.5 cursor-pointer">
+              <input type="checkbox" id="import-gepland" ${st.gepland ? 'checked' : ''} class="w-5 h-5 accent-sky-500 shrink-0" />
+              <span class="text-xs text-slate-200 leading-tight">Als gepland toevoegen<span class="block text-[10px] text-slate-400">bevestigen na je dienst</span></span>
+            </label>
+            <label class="flex items-center gap-2 rounded-2xl bg-slate950/60 border border-slate-800 px-3 py-2">
+              <span class="text-xs text-slate-200 leading-tight flex-1">Pauze bij diensten &gt; 5,5 u</span>
+              <input type="number" id="import-pauze" min="0" step="5" value="${st.pauze}" class="w-16 rounded-xl bg-slate-950 border border-slate-700 px-2 py-1.5 text-white" />
+            </label>
+          </div>
+          <div class="space-y-2">
+            ${st.rows.map((r, i) => `
+            <div class="rounded-2xl border ${r.gekozen ? 'border-sky-500/30 bg-slate950/60' : 'border-slate-800 bg-slate950/30 opacity-70'} p-2.5 space-y-2">
+              <div class="flex items-center gap-2">
+                <input type="checkbox" data-imp="${i}" data-field="gekozen" ${r.gekozen ? 'checked' : ''} ${r.compleet ? '' : 'disabled'} class="imp-input w-5 h-5 accent-sky-500 shrink-0" />
+                <span class="text-sm font-bold text-white">${formatDutchDate(r.datum)}</span>
+                ${holidayName(r.datum) ? `<span class="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-amber-500/15 text-amber-300">${escapeHtml(holidayName(r.datum))}</span>` : ''}
+                ${r.bestaat ? '<span class="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-slate-800 text-slate-300">staat er al</span>' : ''}
+                ${r.samengevoegd ? '<span class="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-indigo-500/15 text-indigo-300">samengevoegd</span>' : ''}
+                ${!r.compleet ? '<span class="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-rose-500/15 text-rose-300">tijden ontbreken</span>' : ''}
+              </div>
+              <div class="grid grid-cols-[1fr_1fr_3.6rem] gap-1.5">
+                <input type="time" data-imp="${i}" data-field="startTijd" value="${r.startTijd}" class="imp-input ${cell}" aria-label="Start" />
+                <input type="time" data-imp="${i}" data-field="eindTijd" value="${r.eindTijd}" class="imp-input ${cell}" aria-label="Eind" />
+                <input type="number" min="0" step="5" data-imp="${i}" data-field="pauzeMinuten" value="${r.pauzeMinuten}" class="imp-input ${cell}" aria-label="Pauze in minuten" />
+              </div>
+              <div class="grid grid-cols-[8.5rem_1fr] gap-1.5">
+                <select data-imp="${i}" data-field="soort" class="imp-input ${cell}">
+                  ${Object.entries(SOORTEN).filter(([k]) => k !== 'nietingezet').map(([k, l]) => `<option value="${k}" ${r.soort === k ? 'selected' : ''}>${l}</option>`).join('')}
+                </select>
+                <input type="text" data-imp="${i}" data-field="notitie" value="${escapeHtml(r.notitie)}" class="imp-input ${cell}" aria-label="Notitie" />
+              </div>
+            </div>`).join('')}
+          </div>
+          <button type="button" id="import-add-btn" class="${BTN_PRIMARY}" ${gekozen ? '' : 'disabled'}>
+            ${gekozen ? `${gekozen} dienst${gekozen === 1 ? '' : 'en'} toevoegen · ${formatHours(totaalUren)}` : 'Niets geselecteerd'}
+          </button>
+          <p class="text-[11px] text-slate-500">Pauzes staan niet in het rooster; pas ze per dienst aan als dat nodig is. Diensten die al in de app staan, worden overgeslagen.</p>
+        </section>`;
+    }
+
+    function attachImportEvents() {
+      on('#import-cancel-btn', 'click', () => { importState = null; render(); });
+      on('#import-gepland', 'change', (e) => { importState.gepland = e.currentTarget.checked; });
+      on('#import-pauze', 'change', (e) => {
+        const p = Math.max(0, Number(e.currentTarget.value) || 0);
+        importState.pauze = p;
+        importState.rows.forEach((r) => { r.pauzeMinuten = standaardPauze(r, p); });
+        render();
+      });
+      on('.imp-input', 'change', (e) => {
+        const el = e.currentTarget;
+        const r = importState.rows[Number(el.dataset.imp)];
+        const f = el.dataset.field;
+        if (f === 'gekozen') r.gekozen = el.checked;
+        else if (f === 'pauzeMinuten') r.pauzeMinuten = Math.max(0, Number(el.value) || 0);
+        else r[f] = el.value;
+        r.compleet = isValidTime(r.startTijd) && isValidTime(r.eindTijd);
+        if (!r.compleet) r.gekozen = false;
+        render();
+      });
+      on('#import-add-btn', 'click', () => {
+        const nieuw = importState.rows.filter((r) => r.gekozen && r.compleet).map((r) => normalizeShift({
+          id: newId('shift'), datum: r.datum, startTijd: r.startTijd, eindTijd: r.eindTijd, pauzeMinuten: r.pauzeMinuten,
+          feestdag: 'auto', pilotStatus: 'Regulier', soort: r.soort, verschuiving: 'geen', gepland: importState.gepland, notitie: r.notitie
+        }));
+        if (nieuw.length === 0) return;
+        state.shifts.push(...nieuw);
+        viewPeriod = periodIndexFor(nieuw[0].datum);
+        importState = null;
+        weekFilter = 'alle';
+        saveState(); render();
+        showToast(`${nieuw.length} dienst${nieuw.length === 1 ? '' : 'en'} uit je rooster toegevoegd.`, 'success');
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      });
+    }
+
+    /**
+     * =========================================================================
+     * TABBLAD UREN
+     * =========================================================================
+     */
+    function defaultShiftDate() {
+      const today = todayISO();
+      return periodIndexFor(today) === viewPeriod ? today : periodStartFor(viewPeriod);
+    }
+    function feestdagHint(iso) {
+      const naam = holidayName(iso);
+      if (naam) return `🎉 ${naam}: feestdagtoeslag wordt automatisch berekend`;
+      if (isValidISODate(iso) && iso.slice(5) === '12-31') return '🎆 Oudjaarsdag: uren na 16:00 krijgen automatisch toeslag';
+      return '';
+    }
+
+    function renderUrenTab() {
+      if (importState) return renderImportPanel();
+      const editing = editingShiftId ? state.shifts.find((x) => x.id === editingShiftId) || null : null;
+      const datum = defaultShiftDate();
+      const f = editing || {
+        datum, startTijd: '07:00', eindTijd: '19:00', pauzeMinuten: state.settings.standaardPauze, feestdag: 'auto', pilotStatus: 'Regulier',
+        soort: 'dienst', verschuiving: 'geen', gepland: datum > todayISO(), notitie: ''
+      };
+      const start = periodStartFor(viewPeriod);
+      const list = shiftsInPeriod(viewPeriod)
+        .sort((a, b) => a.datum.localeCompare(b.datum) || a.startTijd.localeCompare(b.startTijd))
+        .filter((s) => weekFilter === 'alle' || (weekFilter === 'gepland' ? s.gepland : String(weekInPeriod(s.datum, start)) === weekFilter));
+      const aantalGepland = shiftsInPeriod(viewPeriod).filter((s) => s.gepland).length;
+      const filters = [['alle', 'Hele periode']];
+      if (periodInfo(viewPeriod).weeks > 1) {
+        for (let w = 1; w <= periodInfo(viewPeriod).weeks; w++) filters.push([String(w), `Week ${periodInfo(viewPeriod).nr ? periodInfo(viewPeriod).weekVan + w - 1 : w}`]);
+      }
+      if (aantalGepland) filters.push(['gepland', `Gepland (${aantalGepland})`]);
+      const hint = feestdagHint(f.datum);
+      const isDienst = f.soort === 'dienst';
+
+      return `
+        ${editing ? '' : renderPeriodNav({ withSettings: false })}
+        ${editing ? '' : `
+        <button type="button" id="rooster-import-btn" class="w-full flex items-center gap-3 rounded-3xl bg-gradient-to-br from-sky-950/70 to-slate900 border border-sky-500/30 px-4 py-3.5 text-left transition touch-manipulation hover:border-sky-400/60">
+          <span class="w-10 h-10 shrink-0 rounded-2xl bg-sky-500/20 border border-sky-400/30 flex items-center justify-center text-sky-300">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" /></svg>
+          </span>
+          <span><span class="block text-sm font-bold text-white">Rooster importeren (PDF)</span><span class="block text-[11px] text-slate-400">Diensten uit je roosterbestand in één keer toevoegen</span></span>
+        </button>`}
+        ${editing ? '' : renderBanners()}
+
+        <form id="shift-form" class="rounded-3xl bg-slate900 border ${editing ? 'border-amber-400/40' : 'border-slate-800'} p-4 space-y-3.5 shadow-lg">
+          <div class="flex items-center justify-between">
+            <h2 class="text-sm font-bold text-white">${editing ? 'Registratie bewerken' : 'Nieuwe registratie'}</h2>
+            ${editing ? '<button type="button" id="cancel-edit-btn" class="text-xs font-semibold text-amber-300 hover:text-amber-200 px-2 py-1">Annuleren</button>' : '<span class="text-xs text-slate-400">Nacht over middernacht kan</span>'}
+          </div>
+
+          <div class="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+            ${state.settings.sjablonen.map((sj) => `
+              <button type="button" data-sj-id="${escapeHtml(sj.id)}" class="sj-apply-btn shrink-0 px-3 py-2 rounded-2xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-left transition touch-manipulation min-h-[40px]">
+                <span class="block text-xs font-bold text-white leading-tight">${escapeHtml(sj.naam)}</span>
+                <span class="block text-[11px] text-slate-400 leading-tight">${sj.start}–${sj.eind}</span>
+              </button>`).join('')}
+            <button type="button" id="manage-sj-btn" class="shrink-0 px-3 py-2 rounded-2xl border border-dashed border-slate-700 text-xs font-semibold text-slate-400 hover:text-slate-200 transition touch-manipulation min-h-[40px]">${state.settings.sjablonen.length ? 'Beheren' : '+ Snelknop'}</button>
+          </div>
+
+          <div class="grid grid-cols-1 gap-3">
+            <div>
+              <label class="${LABEL}" for="f-datum">Datum</label>
+              <input id="f-datum" type="date" name="datum" value="${f.datum}" required class="${INPUT} px-3.5" />
+              <p id="feestdag-hint" class="text-[11px] text-amber-300 mt-1 ${hint ? '' : 'hidden'}">${hint}</p>
+            </div>
+            <div>
+              <label class="${LABEL}" for="f-soort">Soort</label>
+              <select id="f-soort" name="soort" class="${INPUT} px-3">
+                ${Object.entries(SOORTEN).map(([k, l]) => `<option value="${k}" ${f.soort === k ? 'selected' : ''}>${l}</option>`).join('')}
+              </select>
+              <p id="soort-hint" class="text-[11px] text-rose-300 mt-1 ${SOORT_HINTS[f.soort] ? '' : 'hidden'}">${SOORT_HINTS[f.soort] || ''}</p>
+            </div>
+            <label class="flex items-center gap-3 rounded-2xl bg-slate950/60 border border-slate-800 px-3.5 py-2.5 cursor-pointer">
+              <input type="checkbox" id="f-gepland" name="gepland" ${f.gepland ? 'checked' : ''} class="w-5 h-5 accent-sky-500 shrink-0" />
+              <span><span class="block text-sm font-medium text-slate-200">Gepland (rooster vooruit)</span>
+              <span class="block text-[11px] text-slate-400">Telt pas mee als je hem bevestigt.</span></span>
+            </label>
+            <div class="grid grid-cols-[1fr_1fr_4.5rem] gap-2">
+              <div class="min-w-0"><label class="${LABEL}" for="f-start">Start</label><input id="f-start" type="time" name="startTijd" value="${f.startTijd}" required class="${INPUT} px-2 min-w-0" /></div>
+              <div class="min-w-0"><label class="${LABEL}" for="f-eind">Eind</label><input id="f-eind" type="time" name="eindTijd" value="${f.eindTijd}" required class="${INPUT} px-2 min-w-0" /></div>
+              <div class="min-w-0"><label class="${LABEL}" for="f-pauze">Pauze (m)</label><input id="f-pauze" type="number" min="0" max="480" step="5" name="pauzeMinuten" value="${f.pauzeMinuten}" required class="${INPUT} px-2 min-w-0" /></div>
+            </div>
+            <div class="grid grid-cols-2 gap-2.5">
+              <div>
+                <label class="${LABEL}" for="f-feestdag">Feestdagtoeslag</label>
+                <select id="f-feestdag" name="feestdag" class="${INPUT} px-3">
+                  <option value="auto" ${f.feestdag === 'auto' ? 'selected' : ''}>Automatisch</option>
+                  <option value="ja" ${f.feestdag === 'ja' ? 'selected' : ''}>Hele dienst</option>
+                  <option value="nee" ${f.feestdag === 'nee' ? 'selected' : ''}>Nooit</option>
+                </select>
+              </div>
+              <div>
+                <label class="${LABEL}" for="f-pilot">${state.settings.pilotRegels ? 'Dag in rooster' : 'Pilot Status'}</label>
+                <select id="f-pilot" name="pilotStatus" class="${INPUT} px-3 disabled:opacity-40" ${isDienst ? '' : 'disabled'}>
+                  ${state.settings.pilotRegels
+                    ? `<option value="Regulier" ${f.pilotStatus !== 'Roostervrij (35%)' ? 'selected' : ''}>Gewone dag</option><option value="Roostervrij (35%)" ${f.pilotStatus === 'Roostervrij (35%)' ? 'selected' : ''}>Roostervrije dag</option>`
+                    : PILOT_STATUSSEN.map((p) => `<option value="${p}" ${f.pilotStatus === p ? 'selected' : ''}>${p}</option>`).join('')}
+                </select>
+              </div>
+            </div>
+            <div class="${state.settings.pilotRegels ? 'hidden' : ''}">
+              <label class="${LABEL}" for="f-verschuiving">Verschuiving (dienst buiten gepubliceerd rooster)</label>
+              <select id="f-verschuiving" name="verschuiving" class="${INPUT} px-3 disabled:opacity-40" ${isDienst ? '' : 'disabled'}>
+                ${Object.entries(VERSCHUIVINGEN).map(([k, l]) => `<option value="${k}" ${f.verschuiving === k ? 'selected' : ''}>${l}</option>`).join('')}
+              </select>
+            </div>
+            <div>
+              <label class="${LABEL}" for="f-notitie">Notitie (optioneel)</label>
+              <input id="f-notitie" type="text" name="notitie" value="${escapeHtml(f.notitie || '')}" placeholder="Bijv. Objectcentrum, invaldienst..." class="${INPUT} px-3.5 placeholder:text-slate-500" />
+            </div>
+          </div>
+          <button type="submit" class="${BTN_PRIMARY}">${editing ? 'Wijzigingen opslaan' : 'Toevoegen'}</button>
+        </form>
+
+        ${editing ? '' : `
+        <div class="flex items-center gap-1.5 overflow-x-auto pb-1">
+          ${filters.map(([k, l]) => `
+            <button type="button" data-week="${k}" class="week-filter-btn shrink-0 px-3.5 py-2 rounded-2xl text-xs font-semibold border transition touch-manipulation min-h-[40px] ${
+              weekFilter === k ? 'bg-sky-500/20 text-sky-300 border-sky-400/40' : 'bg-slate900 text-slate-400 border-slate-800 hover:text-slate-200'
+            }">${l}</button>`).join('')}
+        </div>
+        <section class="space-y-3">
+          ${list.length === 0 ? `
+            <div class="${CARD} p-6 text-center space-y-3">
+              <p class="text-sm font-semibold text-slate-300">Geen registraties in deze weergave</p>
+              <p class="text-xs text-slate-400">Voeg hierboven iets toe, of kies een andere week of periode.</p>
+              ${state.shifts.length === 0 ? '<button type="button" class="load-demo-btn py-2.5 px-4 rounded-2xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-semibold transition touch-manipulation min-h-[42px]">Voorbeelddiensten laden</button>' : ''}
+            </div>` : list.map((s) => renderShiftCard(s, start)).join('')}
+        </section>`}`;
+    }
+
+    function renderShiftCard(shift, periodStart) {
+      const b = calculateShiftBreakdown(shift);
+      const wk = weekInPeriod(shift.datum, periodStart);
+      const badge = (text, cls) => `<span class="text-[11px] font-semibold px-2 py-0.5 rounded-full ${cls}">${escapeHtml(text)}</span>`;
+      const chip = (text, cls) => `<span class="px-2.5 py-1 rounded-xl bg-slate950/60 border border-slate-800 ${cls}">${text}</span>`;
+      const verlof = isVerlof(shift);
+      const voorbij = shiftEndDate(shift).getTime() <= Date.now();
+      const rand = shift.gepland ? 'border-dashed border-sky-500/40' : verlof || shift.soort === 'nietingezet' ? 'border-rose-500/30' : 'border-slate-800';
+      const amber = 'bg-amber-500/15 text-amber-300 border border-amber-400/25';
+      const iconBtn = 'py-2.5 px-3 rounded-2xl text-xs font-semibold transition touch-manipulation min-h-[42px]';
+      return `
+        <article class="rounded-3xl bg-slate900 border ${rand} p-4 space-y-3">
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <div class="flex items-center gap-2 flex-wrap">
+                <span class="text-sm font-bold text-white">${formatDutchDate(shift.datum)}</span>
+                ${wk ? badge(`Week ${weekNummer(wk, periodStart)}`, 'bg-slate-800 text-slate-300') : ''}
+                ${shift.gepland ? badge(voorbij ? 'Gepland · bevestigen' : 'Gepland', 'bg-sky-500/15 text-sky-300 border border-sky-400/30') : ''}
+                ${shift.soort !== 'dienst' ? badge(SOORTEN[shift.soort], 'bg-rose-500/15 text-rose-300 border border-rose-400/30') : ''}
+                ${shift.pilotStatus !== 'Regulier' ? badge(shift.pilotStatus, 'bg-sky-500/15 text-sky-300 border border-sky-400/25') : ''}
+                ${shift.verschuiving !== 'geen' ? badge(`Verschoven ${shift.verschuiving}%`, 'bg-indigo-500/15 text-indigo-300 border border-indigo-400/25') : ''}
+                ${b.feestdagNamen.map((n) => badge(n, amber)).join('')}
+                ${shift.feestdag === 'ja' ? badge('Feestdag (handmatig)', amber) : ''}
+                ${b.oudjaarUren > 0 ? badge('Oudjaar', amber) : ''}
+              </div>
+              <p class="text-xs text-slate-400 mt-1">
+                ${shift.startTijd} – ${shift.eindTijd} · Pauze: ${shift.pauzeMinuten} min ·
+                ${shift.soort === 'nietingezet' ? `<strong class="text-slate-200">${tariefVoor(shift.datum).minimumUren} u vergoed</strong>` : `<strong class="text-slate-200">${formatHours(b.nettoUren)}</strong> ${verlof ? SOORTEN[shift.soort].toLowerCase() : 'netto'}`}
+              </p>
+            </div>
+            <div class="text-right shrink-0">
+              <p class="text-sm font-bold ${shift.gepland ? 'text-slate-400' : 'text-white'}">${formatEuro(b.brutoDienstBedrag)}</p>
+              <p class="text-[11px] text-emerald-400">+${formatEuro(b.totaalToeslagBedrag)} toeslag</p>
+            </div>
+          </div>
+          <div class="flex flex-wrap gap-1.5 text-[11px]">
+            ${b.avondUren > 0 ? chip(`Avond: ${formatHours(b.avondUren)}`, 'text-indigo-300') : ''}
+            ${b.nachtUren > 0 ? chip(`Nacht: ${formatHours(b.nachtUren)}`, 'text-violet-300') : ''}
+            ${b.weekendUren > 0 ? chip(`Weekend: ${formatHours(b.weekendUren)}`, 'text-emerald-300') : ''}
+            ${b.feestdagToeslagBedrag > 0 ? chip(`Feestdag: ${formatHours(b.feestdagUren)} · ${formatEuro(b.feestdagToeslagBedrag)}`, 'text-amber-300') : ''}
+            ${b.oudjaarToeslagBedrag > 0 ? chip(`Oudjaar: ${formatHours(b.oudjaarUren)} · ${formatEuro(b.oudjaarToeslagBedrag)}`, 'text-amber-300') : ''}
+            ${b.pilotToeslagBedrag > 0 ? chip(`Pilot: ${formatEuro(b.pilotToeslagBedrag)}`, 'text-sky-300') : ''}
+            ${b.verschuivingBedrag > 0 ? chip(`Verschuiving: ${formatEuro(b.verschuivingBedrag)}`, 'text-indigo-300') : ''}
+            ${b.minimumBedrag > 0 ? chip(`Aanvulling tot ${tariefVoor(shift.datum).minimumUren} u: ${formatEuro(b.minimumBedrag)}`, 'text-slate-300') : ''}
+            ${b.ziekteKorting > 0 ? chip(`Ziek ${tariefVoor(shift.datum).ziektePct}%: −${formatEuro(b.ziekteKorting)}`, 'text-rose-300') : ''}
+          </div>
+          ${shift.notitie ? `<p class="text-xs text-slate-400 italic bg-slate-950/70 rounded-2xl px-3 py-2 border border-slate-800/70">${escapeHtml(shift.notitie)}</p>` : ''}
+          ${shift.gepland ? `<button type="button" data-confirm-id="${escapeHtml(shift.id)}" class="confirm-shift-btn w-full py-2.5 px-3 rounded-2xl bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/40 text-sky-100 text-xs font-bold transition touch-manipulation min-h-[42px]">✓ ${voorbij ? 'Gewerkt zoals gepland' : 'Nu al bevestigen'}</button>` : ''}
+          <div class="flex gap-2">
+            <button type="button" data-edit-id="${escapeHtml(shift.id)}" class="edit-shift-btn flex-1 ${iconBtn} bg-slate-800 hover:bg-slate-700 text-slate-200">Bewerken</button>
+            <button type="button" data-copy-id="${escapeHtml(shift.id)}" class="copy-shift-btn flex-1 ${iconBtn} bg-slate-800 hover:bg-slate-700 text-slate-200">Kopieer naar morgen</button>
+            <button type="button" data-cal-id="${escapeHtml(shift.id)}" class="cal-shift-btn ${iconBtn} bg-slate-800 hover:bg-slate-700 text-slate-200" aria-label="In agenda zetten">${ICON_CAL}</button>
+            <button type="button" data-delete-id="${escapeHtml(shift.id)}" class="delete-shift-btn ${iconBtn} bg-rose-950/50 hover:bg-rose-900/60 border border-rose-500/25 text-rose-300" aria-label="Verwijderen">${ICON_TRASH}</button>
+          </div>
+        </article>`;
+    }
+
+    /**
+     * =========================================================================
+     * TABBLAD JAAR
+     * =========================================================================
+     */
+    function renderJaarTab() {
+      const year = viewYear;
+      const indices = periodsInYear(year);
+      const sums = indices.map((i) => summarizePeriod(i));
+      const tot = { uren: 0, bruto: 0, toeslagen: 0, vakantiegeld: 0, overuren: 0, reis: 0 };
+      sums.forEach((s) => {
+        tot.uren += s.urenTotaal; tot.bruto += s.bruto; tot.toeslagen += s.toeslagenTotaal;
+        tot.vakantiegeld += s.vakantiegeld; tot.overuren += s.overuren; tot.reis += s.reiskostenBedrag;
+      });
+      const lastIdx = Math.min(indices[indices.length - 1], currentPeriodIndex());
+      const saldoEind = indices.length && lastIdx >= indices[0] ? lopendSaldo(lastIdx) : null;
+      const vak = vakantieOverzicht(year);
+      const maxBruto = Math.max(1, ...sums.map((s) => s.bruto));
+      const cur = currentPeriodIndex();
+      const vakPct = vak.tegoed > 0 ? Math.min(100, ((vak.opgenomen + vak.gepland) / vak.tegoed) * 100) : 0;
+      const vakOpPct = vak.tegoed > 0 ? Math.min(100, (vak.opgenomen / vak.tegoed) * 100) : 0;
+
+      return `
+        <section class="rounded-3xl bg-gradient-to-br from-slate900 to-slate850 border border-slate-800 p-4 shadow-lg">
+          <div class="flex items-center justify-between gap-2">
+            <button type="button" class="year-prev-btn ${NAV_BTN}" aria-label="Vorig jaar">${ICON_PREV}</button>
+            <div class="text-center"><p class="text-xs font-medium uppercase tracking-wider text-sky-400">Jaaroverzicht</p><p class="text-lg font-bold text-white">${year}</p></div>
+            <button type="button" class="year-next-btn ${NAV_BTN}" aria-label="Volgend jaar">${ICON_NEXT}</button>
+          </div>
+        </section>
+
+        <section class="grid grid-cols-2 gap-3">
+          <div class="${CARD}"><p class="text-xs text-slate-400 font-medium">Uren (incl. verlof)</p><p class="text-xl font-extrabold text-white mt-1">${formatHours(tot.uren)}</p>
+            ${saldoEind !== null ? `<p class="text-[11px] mt-1 ${saldoEind >= 0 ? 'text-emerald-400' : 'text-amber-300'}">Lopend saldo: ${formatSigned(saldoEind)}</p>` : ''}</div>
+          <div class="rounded-3xl bg-gradient-to-br from-sky-950/70 to-slate900 border border-sky-500/30 p-4"><p class="text-xs text-sky-300 font-medium">Bruto (indicatie)</p><p class="text-xl font-extrabold text-white mt-1">${formatEuro(tot.bruto)}</p><p class="text-[11px] text-slate-400 mt-1">waarvan reiskosten ${formatEuro(tot.reis)}</p></div>
+          <div class="${CARD}"><p class="text-xs text-slate-400 font-medium">Toeslagen</p><p class="text-xl font-bold text-emerald-400 mt-1">${formatEuro(tot.toeslagen)}</p><p class="text-[11px] text-slate-400 mt-1">${formatHours(tot.overuren)} overuren</p></div>
+          <div class="${CARD}"><p class="text-xs text-slate-400 font-medium">Vakantiegeld opbouw</p><p class="text-xl font-bold text-violet-300 mt-1">${formatEuro(tot.vakantiegeld)}</p><p class="text-[11px] text-slate-400 mt-1">over periode ${sums.length ? (sums[0].info.nr || 1) : 1} t/m ${sums.length ? (sums[sums.length - 1].info.nr || sums.length) : ''} van ${year}</p></div>
+        </section>
+
+        <section class="${CARD} space-y-3">
+          <div class="flex items-center justify-between">
+            <h2 class="text-sm font-bold text-white">Vakantie-uren ${year}</h2>
+            <span class="text-xs ${vak.saldo >= 0 ? 'text-emerald-400' : 'text-rose-300'} font-semibold">${formatHours(vak.saldo)} beschikbaar</span>
+          </div>
+          <div class="h-3 w-full rounded-full bg-slate-800 overflow-hidden flex">
+            <div style="width: ${vakOpPct.toFixed(1)}%" class="h-full bg-violet-400"></div>
+            <div style="width: ${(vakPct - vakOpPct).toFixed(1)}%" class="h-full bg-violet-400/40"></div>
+          </div>
+          <div class="grid grid-cols-2 gap-2 text-xs">
+            <div class="rounded-2xl bg-slate950/60 border border-slate-800 px-3 py-2"><p class="text-slate-400">Startsaldo</p><p class="font-bold text-white">${formatHours(vak.start)}</p></div>
+            <div class="rounded-2xl bg-slate950/60 border border-slate-800 px-3 py-2"><p class="text-slate-400">Opgebouwd t/m nu</p><p class="font-bold text-emerald-300">+${formatHours(vak.opgebouwd)}</p></div>
+            <div class="rounded-2xl bg-slate950/60 border border-slate-800 px-3 py-2"><p class="text-slate-400">Opgenomen</p><p class="font-bold text-violet-300">−${formatHours(vak.opgenomen)}</p></div>
+            <div class="rounded-2xl bg-slate950/60 border border-slate-800 px-3 py-2"><p class="text-slate-400">Gepland</p><p class="font-bold text-violet-200/80">−${formatHours(vak.gepland)}</p></div>
+          </div>
+          <div class="rounded-2xl bg-violet-950/30 border border-violet-500/20 px-3 py-2.5 flex items-center justify-between gap-2">
+            <span class="text-xs text-violet-200">Verwacht eind ${year}<span class="block text-[10px] text-violet-200/60">als je je contracturen blijft werken, na geplande vakantie</span></span>
+            <span class="text-sm font-bold text-white whitespace-nowrap">${formatHours(vak.verwachtEind)}</span>
+          </div>
+          <form id="vakantie-meegenomen-form" class="flex items-end gap-2">
+            <div class="flex-1"><label class="${LABEL}" for="vk-mee">Startsaldo ${year} (u)</label>
+            <input id="vk-mee" type="number" step="0.1" name="meegenomen" value="${Number(state.settings.vakantieMeegenomen[year]) || 0}" class="${INPUT} px-3" /></div>
+            <button type="submit" class="py-2.5 px-4 rounded-2xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-100 text-sm font-semibold transition touch-manipulation min-h-[46px]">Opslaan</button>
+          </form>
+          <p class="text-[11px] text-slate-500 leading-relaxed">Startsaldo = overgebleven uren uit ${year - 1}, plus wat je dit jaar al opbouwde vóór je de app gebruikte (staat op je loonstrook).
+            Opbouw: ${formatNum(vakantieOpbouwPerUur() * 144)} u per periode bij 144 betaalde uren (incl. verlof, vakantie en ziekte), naar verhouding als je minder werkt.</p>
+        </section>
+
+        <section class="${CARD} space-y-3">
+          <h2 class="text-sm font-bold text-white">Bruto per periode</h2>
+          <div class="flex items-end gap-1 h-32">
+            ${sums.map((s, n) => {
+              const h = (s.bruto / maxBruto) * 100;
+              const toeslagH = s.bruto > 0 ? (s.toeslagenTotaal / s.bruto) * h : 0;
+              return `<button type="button" data-goto-period="${s.index}" class="goto-period-btn flex-1 h-full flex flex-col justify-end items-stretch group" aria-label="Periode ${n + 1}">
+                <div style="height: ${(h - toeslagH).toFixed(1)}%" class="rounded-t-md ${s.index === cur ? 'bg-sky-300' : 'bg-sky-500/70'} ${toeslagH > 0 ? '' : 'rounded-b-sm'}"></div>
+                <div style="height: ${toeslagH.toFixed(1)}%" class="bg-emerald-400/80 rounded-b-sm"></div>
+              </button>`;
+            }).join('')}
+          </div>
+          <div class="flex gap-1 text-[9px] text-slate-500 text-center">${sums.map((s, n) => `<span class="flex-1">${s.info.nr || n + 1}</span>`).join('')}</div>
+          <div class="flex gap-3 text-[11px] text-slate-400"><span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-sky-500/70"></span>loon</span><span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-emerald-400/80"></span>toeslagen</span></div>
+        </section>
+
+        <section class="${CARD} space-y-2">
+          <h2 class="text-sm font-bold text-white">Periodes</h2>
+          <div class="divide-y divide-slate-800/90">
+            ${sums.map((s, n) => {
+              const ls = state.loonstroken[s.start];
+              const verschil = ls && ls.bruto !== null ? ls.bruto - s.brutoExclReis : null;
+              return `
+              <button type="button" data-goto-period="${s.index}" class="goto-period-btn w-full text-left py-2.5 flex items-center justify-between gap-2 touch-manipulation">
+                <div class="min-w-0">
+                  <p class="text-sm font-semibold ${s.index === cur ? 'text-sky-300' : 'text-slate-200'}">Periode ${s.info.nr || n + 1} <span class="text-xs font-normal text-slate-400">· ${formatShortDate(s.start)} – ${formatShortDate(s.end)}</span></p>
+                  <p class="text-[11px] text-slate-400">${s.leeg ? 'geen registraties' : `${formatHours(s.urenTotaal)} · <span class="${s.saldo >= 0 ? 'text-emerald-400' : 'text-amber-300'}">${formatSigned(s.saldo)}</span>${s.overuren > 0 ? ` · ${formatHours(s.overuren)} over` : ''} · <span class="text-violet-300">+${formatNum(s.vakantieOpbouw)} u vak.</span>`}${verschil !== null ? ` · loonstrook ${Math.abs(verschil) < 0.01 ? '<span class="text-emerald-400">klopt</span>' : `<span class="${verschil < 0 ? 'text-rose-300' : 'text-sky-300'}">${verschil > 0 ? '+' : '−'}${formatEuro(Math.abs(verschil))}</span>`}` : ''}</p>
+                </div>
+                <span class="text-sm font-bold text-white whitespace-nowrap">${formatEuro(s.bruto)}</span>
+              </button>`;
+            }).join('')}
+          </div>
+          <p class="text-[11px] text-slate-500">Tik op een periode om die in het overzicht te openen.</p>
+        </section>`;
+    }
+
+    /**
+     * =========================================================================
+     * TABBLAD SPELREGELS
+     * =========================================================================
+     */
+    function renderSpelregelsTab() {
+      const r = tariefVoor(todayISO());
+      const t = r.toeslagen;
+      const year = new Date().getFullYear();
+      const feestdagen = [...holidaysForYear(year).list, ...holidaysForYear(year + 1).list].filter((h) => h.datum >= todayISO()).slice(0, 10);
+      const art = (kleur, titel, label, items) => `
+          <article class="${CARD} space-y-2.5">
+            <div class="flex items-center justify-between gap-2">
+              <h3 class="text-sm font-bold ${kleur}">${titel}</h3>
+              ${label ? `<span class="text-[11px] px-2.5 py-0.5 rounded-full bg-slate-800 text-slate-300 shrink-0">${label}</span>` : ''}
+            </div>
+            <ul class="space-y-2 text-xs text-slate-300 leading-relaxed">${items.map((i) => `<li>${i}</li>`).join('')}</ul>
+          </article>`;
+      const b = (s) => `<strong class="text-white">${s}</strong>`;
+      return `
+        <section class="space-y-3">
+          <div class="rounded-3xl bg-gradient-to-br from-slate900 to-slate850 border border-slate-800 p-4">
+            <h2 class="text-base font-bold text-white">CAO Particuliere Beveiliging &amp; Pilotrooster</h2>
+            <p class="text-xs text-slate-300 mt-1 leading-relaxed">De rekenregels die de app toepast. Percentages hieronder zijn je huidige tarieven (${tariefLabel(r).toLowerCase()}).</p>
+          </div>
+          ${art('text-sky-300', 'Toeslag bijzondere uren (ORT)', 'art. 40', [
+            `${b(`Avond (${t.avond}%):`)} maandag t/m vrijdag 18:00–24:00.`,
+            `${b(`Nacht (${t.nacht}%):`)} maandag t/m vrijdag 00:00–07:00.`,
+            `${b(`Weekend (${t.weekend}%):`)} zaterdag 00:00 t/m zondag 24:00; vervangt in het weekend de avond- en nachttoeslag.`,
+            `${b('Pauze:')} wordt naar verhouding over de hele dienst verdeeld.`
+          ])}
+          <article class="${CARD} space-y-2.5">
+            <div class="flex items-center justify-between"><h3 class="text-sm font-bold text-amber-300">Feestdagen &amp; oudjaarsdag</h3><span class="text-[11px] px-2.5 py-0.5 rounded-full bg-slate-800 text-slate-300">art. 40/41</span></div>
+            <ul class="space-y-2 text-xs text-slate-300 leading-relaxed">
+              <li>${b(`Feestdag (${t.feestdag}%):`)} bovenop de ORT, alleen over de uren die echt op de feestdag vallen.</li>
+              <li>${b(`Oudjaarsdag na 16:00 (${t.oudjaarNa16}%):`)} bovenop de ORT, over de uren na 16:00 op 31 december.</li>
+              <li>${b('Erkende feestdagen:')} Nieuwjaarsdag, beide Paasdagen, Koningsdag, 5 mei (lustrumjaren), Hemelvaartsdag, beide Pinksterdagen en beide Kerstdagen.</li>
+              <li>${b('Uitzonderingen:')} kies bij een dienst "Hele dienst" of "Nooit".</li>
+            </ul>
+            <div class="rounded-2xl bg-slate950/60 border border-slate-800 p-3">
+              <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-2">Komende feestdagen</p>
+              <div class="space-y-1 text-xs">${feestdagen.map((h) => `<div class="flex justify-between gap-2"><span class="text-slate-200">${h.naam}</span><span class="text-slate-400">${formatDutchDate(h.datum)} ${h.datum.slice(0, 4)}</span></div>`).join('')}</div>
+            </div>
+          </article>
+          ${art('text-emerald-300', 'Meeruren, overwerk en minuren', 'art. 23/24/42', [
+            `${b('Meeruren:')} uren boven je contracturen (${r.contractUren} u) tot ${r.overwerkGrens} u per periode, tegen basisuurloon.`,
+            `${b(`Overwerk (${t.overwerk}%):`)} over uren boven ${r.overwerkGrens} u per periode komt een toeslag.`,
+            `${b('Minuren:')} werk je minder dan je contracturen, dan worden die uren in die periode doorbetaald. Je werkgever kan vragen ze later in te halen (max. 24 per periode).`,
+            `${b('Lopend saldo:')} telt je plus- en minuren op vanaf de datum bij Instellingen → Algemeen. Periodes waarin je niets hebt ingevuld, tellen niet mee.`
+          ])}
+          ${art('text-indigo-300', 'Verschuivingstoeslag', 'art. 43', [
+            `Voor een dienst buiten je gepubliceerde rooster: ${b(`${t.verschuiving5}%`)} als hij 28 t/m 8 dagen vooraf bekend was, ${b(`${t.verschuiving10}%`)} bij 7 t/m 2 dagen, ${b(`${t.verschuiving20}%`)} bij 1 dag of dezelfde dag.`,
+            'Kies bij de dienst hoe ver vooraf hij bekend was.',
+            'De CAO kent ook verschuivingstoeslag voor uren boven 10 uur in één dienst; die rekent de app niet automatisch.'
+          ])}
+          ${art('text-slate-200', 'Minimale vergoeding per dienst', 'art. 45', [
+            `Werk je korter dan ${r.minimumUren} uur, dan krijg je ${r.minimumUren} uur betaald. De app vult het verschil aan tegen basisuurloon.`,
+            `${b('Opgeroepen, niet ingezet:')} ${r.minimumUren} basisuurlonen plus reiskosten.`,
+            'Wordt een dienst afgezegd terwijl je al bent begonnen, dan gelden extra regels (minuren/leegloopuren); vul dan de tijden in die je echt hebt gewerkt.'
+          ])}
+          ${art('text-rose-300', 'Verlof, vakantie en ziekte', 'art. 59/63/65', [
+            `${b('Calamiteitenverlof:')} kort verlof bij een onvoorziene, dringende situatie (Wet arbeid en zorg).`,
+            `${b('Buitengewoon verlof:')} o.a. bij overlijden van familie, trouwen, verhuizen, specialist en examens. Loon wordt doorbetaald.`,
+            `${b('Vakantie:')} fulltime 172,8 uur (24 dagen) per jaar: je bouwt ongeveer 13,3 uur per periode op over je betaalde uren (max. 144 per periode, ook over verlof-, vakantie- en ziekte-uren). Parttime naar verhouding. Je opbouw, saldo en verwachting voor het eind van het jaar staan bij het tabblad Jaar.`,
+            `${b(`Ziekte (${r.ziektePct}%):`)} bij een dienstverband van 13 periodes of langer het eerste half jaar 100%, daarna 90%. Korter in dienst: 70% (minimaal minimumloon) en een wachtdag. Pas het percentage aan bij Instellingen.`,
+            `Al deze uren tellen mee als arbeidstijd. Toeslagen doorbetalen: ${b(state.settings.verlofMetToeslagen ? 'aan' : 'uit')} (Instellingen → Algemeen). Geen reiskosten en geen pilottoeslag.`
+          ])}
+          ${art('text-violet-300', 'Vakantiegeld', 'art. 62', [
+            `${b(`${r.vakantiegeldPct}% vakantiebijslag`)} over je basisloon, meeruren, toeslagen en structureel overwerk. Wordt uiterlijk in juni uitbetaald.`,
+            'De app laat per periode en per jaar zien hoeveel je opbouwt. De CAO rekent met periode 5 tot en met periode 4 van het volgende jaar.'
+          ])}
+          ${art('text-emerald-300', 'Pilotrooster nieuwe roostersystematiek', state.settings.pilotRegels ? 'Pilot · aan' : 'Pilot · uit', [
+            `${b(`Boven je contracturen (${t.pilotFmt}%):`)} over ieder uur dat je in een periode meer werkt dan je contracturen. Geldt voor full-timers en part-timers.`,
+            `${b(`Roostervrije dag (${t.pilotRoostervrij}%):`)} over uren boven je contracturen die je op een roostervrije dag werkt. Kies bij de dienst "Roostervrije dag".`,
+            `${b('Vervallen in de pilot:')} de overwerktoeslag vanaf 152 uur en de verschuivingstoeslag. Je werkt nooit verplicht meer dan je contracturen.`,
+            `${b('Aan/uit:')} Instellingen → Algemeen → Pilotrooster-regels (nu ${state.settings.pilotRegels ? 'aan' : 'uit'}).`,
+            `${b('Periodes:')} ${state.settings.periodeModus === 'eigen' ? 'elke 28 dagen vanaf je eigen startdatum.' : 'standaard Beveiligingsbranche: periode 1 t/m 13 = week 1–4, 5–8, … 49–52. In een jaar met 53 weken is week 53 periode 14 (één week; contracturen en overwerkgrens tellen dan voor een kwart).'}`
+          ])}
+          ${art('text-white', 'Belangrijk', '', [
+            `Deze app geeft een ${b('indicatie')} op basis van de percentages en bedragen die je zelf instelt. Het is geen officiële loonberekening en geen product van je werkgever, vakbond of cao-partijen. Je loonstrook en de geldende cao zijn altijd leidend.`,
+            'Verandert de cao of je loon? Maak bij Instellingen → Loon &amp; toeslagen nieuwe tarieven met een ingangsdatum.'
+          ])}
+          ${art('text-white', 'Privacy', '', [
+            'Alles wat je invoert blijft op dit apparaat. Geen account, geen advertenties, geen tracking. Alleen als jij een export, back-up of agendabestand maakt, wordt er een bestand op je telefoon gezet.',
+            'Gebruik je de app op meer apparaten (bijv. Android én iPhone), dan heeft elk apparaat zijn eigen gegevens. Overzetten doe je met Back-up maken en Back-up terugzetten.',
+            'Een rooster-PDF wordt alleen op je telefoon gelezen. De app neemt daaruit alleen datums, tijden en werkplek over; je naam, adres en personeelsnummer worden niet opgeslagen.',
+            '<strong class="text-white">© 2026 A. Boulbarsse.</strong> Deze app is eigendom van A. Boulbarsse en mag niet zonder toestemming van deze ontwikkelaar worden gebruikt, gekopieerd, verspreid of aangepast.',
+            'Gebruikt <span class="text-slate-400">pdf.js</span> (Mozilla, Apache-licentie 2.0) om PDF-bestanden te lezen.'
+          ])}
+        </section>`;
+    }
+
+    /**
+     * =========================================================================
+     * EVENTS
+     * =========================================================================
+     */
+    function on(sel, ev, fn) { document.querySelectorAll(sel).forEach((el) => el.addEventListener(ev, fn)); }
+    function gotoPeriod(i) { viewPeriod = i; weekFilter = 'alle'; render(); }
+    function gotoTab(tab) { activeTab = tab; editingShiftId = null; if (tab !== 'uren') importState = null; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); }
+
+    function attachCommonEvents() {
+      on('.period-prev-btn', 'click', () => gotoPeriod(viewPeriod - 1));
+      on('.period-next-btn', 'click', () => gotoPeriod(viewPeriod + 1));
+      on('.period-today-btn', 'click', () => gotoPeriod(currentPeriodIndex()));
+      on('.load-demo-btn', 'click', () => {
+        state.shifts.push(...createSampleShifts(periodStartFor(viewPeriod)));
+        saveState(); render(); showToast('Voorbeelddiensten geladen.', 'info');
+      });
+      on('.go-uren-btn', 'click', () => gotoTab('uren'));
+      on('.install-hint-close', 'click', () => {
+        installHintWeg = true;
+        try { localStorage.setItem('uren_install_hint_weg', '1'); } catch (e) { /* negeren */ }
+        render();
+      });
+      on('.remove-demo-btn', 'click', () => {
+        state.shifts = state.shifts.filter((s) => !String(s.id).startsWith('demo-'));
+        saveState(); render(); showToast('Voorbeelddiensten verwijderd.', 'info');
+      });
+      on('.confirm-all-btn', 'click', () => {
+        const now = Date.now();
+        let n = 0;
+        state.shifts.forEach((s) => { if (s.gepland && shiftEndDate(s).getTime() <= now) { s.gepland = false; n += 1; } });
+        saveState(); render(); showToast(`${n} dienst${n === 1 ? '' : 'en'} bevestigd.`, 'success');
+      });
+    }
+
+    function attachOverzichtEvents() {
+      on('#toggle-settings-btn', 'click', () => { settingsSection = settingsSection ? null : 'tarieven'; render(); });
+      on('#close-settings-btn', 'click', () => { settingsSection = null; render(); });
+      on('.settings-tab-btn', 'click', (e) => { settingsSection = e.currentTarget.dataset.settings; render(); });
+      on('.tarief-select-btn', 'click', (e) => { editingTariefIdx = Number(e.currentTarget.dataset.tariefIdx); render(); });
+      on('#tarief-new-btn', 'click', () => {
+        const list = state.settings.tarieven;
+        let vanaf = periodStartFor(currentPeriodIndex() + 1);
+        while (list.some((t) => t.vanaf === vanaf)) vanaf = addDaysISO(vanaf, 28);
+        list.push({ ...structuredClone(list[list.length - 1]), vanaf });
+        state.settings.tarieven = sortTarieven(list);
+        editingTariefIdx = state.settings.tarieven.findIndex((t) => t.vanaf === vanaf);
+        saveState(); render();
+        showToast('Nieuwe tarieven aangemaakt. Pas de ingangsdatum en bedragen aan en sla op.', 'info');
+      });
+      on('#tarief-delete-btn', 'click', () => {
+        const tr = state.settings.tarieven[editingTariefIdx];
+        openConfirmModal({
+          title: 'Tarieven verwijderen?',
+          message: `De tarieven ${tariefLabel(tr).toLowerCase()} worden verwijderd. Die periodes worden dan met de vorige tarieven gerekend.`,
+          confirmLabel: 'Verwijderen', confirmDanger: true,
+          onConfirm: () => {
+            state.settings.tarieven.splice(editingTariefIdx, 1);
+            state.settings.tarieven = sortTarieven(state.settings.tarieven);
+            editingTariefIdx = state.settings.tarieven.length - 1;
+            saveState(); render(); showToast('Tarieven verwijderd.', 'info');
+          }
+        });
+      });
+
+      const tf = document.getElementById('tarief-form');
+      if (tf) {
+        tf.addEventListener('submit', (e) => {
+          e.preventDefault();
+          const fd = new FormData(tf);
+          const n = (k) => Math.max(0, Number(fd.get(k)) || 0);
+          const vanaf = String(fd.get('vanaf') || '');
+          if (!isValidISODate(vanaf)) { showToast('Vul een geldige ingangsdatum in.', 'error'); return; }
+          const others = state.settings.tarieven.filter((_, i) => i !== editingTariefIdx);
+          if (editingTariefIdx > 0 && others.some((t) => t.vanaf === vanaf)) { showToast('Er zijn al tarieven met deze ingangsdatum.', 'error'); return; }
+          if (editingTariefIdx > 0 && vanaf <= BEGIN_DATUM) { showToast('Kies een latere ingangsdatum.', 'error'); return; }
+          const toeslagen = {};
+          Object.keys(DEFAULT_TOESLAGEN).forEach((k) => { toeslagen[k] = n(`t_${k}`); });
+          const nieuw = {
+            vanaf, basisUurloon: n('basisUurloon'), contractUren: n('contractUren'), reiskostenPerKm: n('reiskostenPerKm'),
+            retourKm: n('retourKm'), overwerkGrens: n('overwerkGrens'), minimumUren: n('minimumUren'),
+            vakantiegeldPct: n('vakantiegeldPct'), ziektePct: n('ziektePct'), toeslagen
+          };
+          state.settings.tarieven = sortTarieven([...others, nieuw]);
+          editingTariefIdx = state.settings.tarieven.findIndex((t) => t.vanaf === (editingTariefIdx === 0 ? BEGIN_DATUM : vanaf));
+          saveState(); render(); showToast('Tarieven opgeslagen.', 'success');
+        });
+      }
+
+      const af = document.getElementById('algemeen-form');
+      if (af) {
+        af.addEventListener('submit', (e) => {
+          e.preventDefault();
+          const fd = new FormData(af);
+          const ps = String(fd.get('periodeStart') || '');
+          const sv = String(fd.get('saldoVanaf') || '');
+          const s = state.settings;
+          if (isValidISODate(ps)) s.periodeStart = ps;
+          s.periodeModus = fd.get('periodeModus') === 'eigen' ? 'eigen' : 'branche';
+          if (isValidISODate(sv)) s.saldoVanaf = sv;
+          s.saldoStartUren = Number(fd.get('saldoStartUren')) || 0;
+          s.vakantieUrenPerJaar = Math.max(0, Number(fd.get('vakantieUrenPerJaar')) || 0);
+          s.vakantieExtraUren = Math.max(0, Number(fd.get('vakantieExtraUren')) || 0);
+          s.standaardPauze = Math.max(0, Number(fd.get('standaardPauze')) || 0);
+          s.verlofMetToeslagen = fd.get('verlofMetToeslagen') === 'on';
+          s.minurenDoorbetalen = fd.get('minurenDoorbetalen') === 'on';
+          s.pilotRegels = fd.get('pilotRegels') === 'on';
+          viewPeriod = currentPeriodIndex();
+          saveState(); render(); showToast('Instellingen opgeslagen.', 'success');
+        });
+      }
+
+      const hf = document.getElementById('herinnering-form');
+      if (hf) {
+        hf.addEventListener('submit', (e) => {
+          e.preventDefault();
+          const fd = new FormData(hf);
+          const tijd = String(fd.get('tijd') || '21:00');
+          state.settings.herinnering = { dagelijks: fd.get('dagelijks') === 'on', tijd: isValidTime(tijd) ? tijd : '21:00', naDienst: fd.get('naDienst') === 'on' };
+          if ((state.settings.herinnering.dagelijks || state.settings.herinnering.naDienst) && NATIVE && typeof window.AndroidBridge.requestNotificationPermission === 'function') {
+            window.AndroidBridge.requestNotificationPermission();
+          }
+          saveState(); render(); showToast('Meldingen opgeslagen.', 'success');
+        });
+      }
+      on('#lock-toggle-btn', 'click', () => {
+        if (!NATIVE || typeof window.AndroidBridge.setLockEnabled !== 'function') return;
+        window.AndroidBridge.setLockEnabled(!nativeLockEnabled());
+      });
+
+      on('#sj-add-btn', 'click', () => {
+        const naam = document.getElementById('sj-naam').value.trim();
+        const start = document.getElementById('sj-start').value;
+        const eind = document.getElementById('sj-eind').value;
+        const pauze = Math.max(0, Number(document.getElementById('sj-pauze').value) || 0);
+        if (!naam) { showToast('Geef de snelknop een naam.', 'error'); return; }
+        if (!isValidTime(start) || !isValidTime(eind)) { showToast('Vul een geldige start- en eindtijd in.', 'error'); return; }
+        state.settings.sjablonen.push(normalizeSjabloon({ naam, start, eind, pauze }));
+        saveState(); render(); showToast(`Snelknop "${naam}" toegevoegd.`, 'success');
+      });
+      on('.sj-del-btn', 'click', (e) => {
+        const id = e.currentTarget.dataset.sjDel;
+        state.settings.sjablonen = state.settings.sjablonen.filter((sj) => sj.id !== id);
+        saveState(); render();
+      });
+
+      const lf = document.getElementById('loonstrook-form');
+      if (lf) {
+        lf.addEventListener('submit', (e) => {
+          e.preventDefault();
+          const fd = new FormData(lf);
+          const val = (k) => { const v = String(fd.get(k) || '').replace(',', '.').trim(); return v === '' || !Number.isFinite(Number(v)) ? null : Number(v); };
+          const start = periodStartFor(viewPeriod);
+          const entry = { bruto: val('bruto'), reiskosten: val('reiskosten') };
+          if (entry.bruto === null && entry.reiskosten === null) delete state.loonstroken[start];
+          else state.loonstroken[start] = entry;
+          saveState(); render(); showToast('Loonstrook opgeslagen.', 'success');
+        });
+      }
+
+      on('#export-csv-btn', 'click', exportCSV);
+      on('#export-json-btn', 'click', exportJSON);
+      on('#export-ics-btn', 'click', exportPeriodIcs);
+      on('#import-json-btn', 'click', startImport);
+      on('#pauze-reset-btn', 'click', () => {
+        const n = state.shifts.filter((x) => x.pauzeMinuten > 0).length;
+        openConfirmModal({
+          title: 'Pauze op 0 zetten?',
+          message: `Bij ${n} dienst${n === 1 ? '' : 'en'} wordt de pauze op 0 minuten gezet. Daardoor tellen de volledige diensttijden als gewerkte uren.`,
+          confirmLabel: 'Op 0 zetten',
+          onConfirm: () => {
+            state.shifts.forEach((x) => { x.pauzeMinuten = 0; });
+            saveState(); render(); showToast(`Pauze aangepast bij ${n} dienst${n === 1 ? '' : 'en'}.`, 'success');
+          }
+        });
+      });
+      on('#reset-data-btn', 'click', () => {
+        openConfirmModal({
+          title: 'Alles wissen?',
+          message: 'Al je diensten, tarieven, loonstroken en snelknoppen worden verwijderd. Maak eerst een back-up als je twijfelt.',
+          confirmLabel: 'Ja, alles wissen', confirmDanger: true,
+          onConfirm: () => {
+            state = normalizeState({});
+            editingShiftId = null;
+            editingTariefIdx = 0;
+            viewPeriod = currentPeriodIndex();
+            saveState(); render(); showToast('Alle gegevens zijn gewist.', 'info');
+          }
+        });
+      });
+    }
+
+    function attachUrenEvents() {
+      if (importState) { attachImportEvents(); return; }
+      on('#rooster-import-btn', 'click', startRoosterImport);
+      const form = document.getElementById('shift-form');
+      if (form) {
+        let geplandAangeraakt = !!editingShiftId;
+        form.addEventListener('submit', (e) => {
+          e.preventDefault();
+          const fd = new FormData(form);
+          const datum = String(fd.get('datum') || '');
+          if (!isValidISODate(datum)) { showToast('Vul een geldige datum in.', 'error'); return; }
+          const soort = has(SOORTEN, fd.get('soort')) ? String(fd.get('soort')) : 'dienst';
+          const raw = {
+            datum,
+            startTijd: String(fd.get('startTijd') || '07:00'),
+            eindTijd: String(fd.get('eindTijd') || '19:00'),
+            pauzeMinuten: Math.max(0, Number(fd.get('pauzeMinuten')) || 0),
+            feestdag: String(fd.get('feestdag') || 'auto'),
+            pilotStatus: String(fd.get('pilotStatus') || 'Regulier'),
+            soort,
+            verschuiving: String(fd.get('verschuiving') || 'geen'),
+            gepland: fd.get('gepland') === 'on',
+            notitie: String(fd.get('notitie') || '').trim()
+          };
+          if (editingShiftId) {
+            const shift = normalizeShift({ ...raw, id: editingShiftId });
+            state.shifts = state.shifts.map((x) => (x.id === editingShiftId ? shift : x));
+            editingShiftId = null;
+            showToast('Bijgewerkt.', 'success');
+          } else {
+            state.shifts.push(normalizeShift({ ...raw, id: newId('shift') }));
+            showToast(`${soort === 'dienst' ? 'Dienst' : SOORTEN[soort]} ${raw.gepland ? 'gepland' : 'toegevoegd'}.`, 'success');
+          }
+          viewPeriod = periodIndexFor(datum);
+          saveState(); render();
+        });
+
+        const soortSel = form.elements.soort;
+        soortSel.addEventListener('change', () => {
+          const s = soortSel.value;
+          const hintEl = document.getElementById('soort-hint');
+          hintEl.textContent = SOORT_HINTS[s] || '';
+          hintEl.classList.toggle('hidden', !SOORT_HINTS[s]);
+          const dienst = s === 'dienst';
+          form.elements.pilotStatus.disabled = !dienst;
+          form.elements.verschuiving.disabled = !dienst;
+          if (!dienst) { form.elements.pilotStatus.value = 'Regulier'; form.elements.verschuiving.value = 'geen'; }
+        });
+        form.elements.gepland.addEventListener('change', () => { geplandAangeraakt = true; });
+        const datumInput = form.elements.datum;
+        datumInput.addEventListener('input', () => {
+          const hintEl = document.getElementById('feestdag-hint');
+          const hint = feestdagHint(datumInput.value);
+          hintEl.textContent = hint;
+          hintEl.classList.toggle('hidden', !hint);
+          if (!geplandAangeraakt && isValidISODate(datumInput.value)) form.elements.gepland.checked = datumInput.value > todayISO();
+        });
+      }
+
+      on('.sj-apply-btn', 'click', (e) => {
+        const sj = state.settings.sjablonen.find((x) => x.id === e.currentTarget.dataset.sjId);
+        if (!sj || !form) return;
+        form.elements.startTijd.value = sj.start;
+        form.elements.eindTijd.value = sj.eind;
+        form.elements.pauzeMinuten.value = sj.pauze;
+        showToast(`${sj.naam}: ${sj.start}–${sj.eind} ingevuld.`, 'info');
+      });
+      on('#manage-sj-btn', 'click', () => {
+        activeTab = 'overzicht';
+        settingsSection = 'sjablonen';
+        render();
+        const el = document.getElementById('settings-panel');
+        if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+      on('#cancel-edit-btn', 'click', () => { editingShiftId = null; render(); });
+      on('.week-filter-btn', 'click', (e) => { weekFilter = e.currentTarget.dataset.week || 'alle'; render(); });
+      on('.edit-shift-btn', 'click', (e) => { editingShiftId = e.currentTarget.dataset.editId || null; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); });
+      on('.confirm-shift-btn', 'click', (e) => {
+        const s = state.shifts.find((x) => x.id === e.currentTarget.dataset.confirmId);
+        if (!s) return;
+        s.gepland = false;
+        saveState(); render(); showToast('Bevestigd: telt nu mee.', 'success');
+      });
+      on('.cal-shift-btn', 'click', (e) => {
+        const s = state.shifts.find((x) => x.id === e.currentTarget.dataset.calId);
+        if (s) addShiftToCalendar(s);
+      });
+      on('.copy-shift-btn', 'click', (e) => {
+        const bron = state.shifts.find((s) => s.id === e.currentTarget.dataset.copyId);
+        if (!bron) return;
+        const datum = addDaysISO(bron.datum, 1);
+        const kopie = normalizeShift({
+          ...bron, id: newId('shift'), datum,
+          feestdag: bron.feestdag === 'ja' ? 'auto' : bron.feestdag,
+          gepland: datum > todayISO() ? true : bron.gepland,
+          notitie: String(bron.notitie || '').replace(/\s*\(voorbeeld\)$/, '')
+        });
+        state.shifts.push(kopie);
+        viewPeriod = periodIndexFor(datum);
+        saveState(); render();
+        showToast(`Gekopieerd naar ${formatDutchDate(datum)}${kopie.gepland ? ' (gepland)' : ''}.`, 'success');
+      });
+      on('.delete-shift-btn', 'click', (e) => {
+        const id = e.currentTarget.dataset.deleteId;
+        const target = state.shifts.find((s) => s.id === id);
+        openConfirmModal({
+          title: 'Verwijderen?',
+          message: target ? `Weet je zeker dat je ${target.soort === 'dienst' ? 'de dienst' : `"${SOORTEN[target.soort]}"`} op ${formatDutchDate(target.datum)} (${target.startTijd}–${target.eindTijd}) wilt verwijderen?` : 'Weet je het zeker?',
+          confirmLabel: 'Verwijderen', confirmDanger: true,
+          onConfirm: () => {
+            state.shifts = state.shifts.filter((s) => s.id !== id);
+            if (editingShiftId === id) editingShiftId = null;
+            saveState(); render(); showToast('Verwijderd.', 'info');
+          }
+        });
+      });
+    }
+
+    function attachJaarEvents() {
+      on('.year-prev-btn', 'click', () => { viewYear -= 1; render(); });
+      on('.year-next-btn', 'click', () => { viewYear += 1; render(); });
+      on('.goto-period-btn', 'click', (e) => { viewPeriod = Number(e.currentTarget.dataset.gotoPeriod); gotoTab('overzicht'); });
+      const vf = document.getElementById('vakantie-meegenomen-form');
+      if (vf) {
+        vf.addEventListener('submit', (e) => {
+          e.preventDefault();
+          const v = Number(new FormData(vf).get('meegenomen')) || 0;
+          state.settings.vakantieMeegenomen[viewYear] = v;
+          saveState(); render(); showToast('Opgeslagen.', 'success');
+        });
+      }
+    }
+
+    function initNavigation() {
+      document.querySelectorAll('.nav-btn').forEach((btn) => {
+        btn.addEventListener('click', () => gotoTab(btn.dataset.tab || 'overzicht'));
+      });
+      const backdrop = document.getElementById('modal-backdrop');
+      backdrop.addEventListener('click', (e) => { if (e.target === backdrop) closeModal(); });
+      document.getElementById('import-file-input').addEventListener('change', (e) => handleImportFile(e.target.files && e.target.files[0]));
+      document.getElementById('rooster-file-input').addEventListener('change', (e) => handleRoosterFile(e.target.files && e.target.files[0]));
+    }
+
+    // Nieuwe periode of verlopen geplande diensten tonen als de app weer op de voorgrond komt
+    let lastSeenPeriod = currentPeriodIndex();
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState !== 'visible') return;
+      const nu = currentPeriodIndex();
+      // Alleen opnieuw tekenen als er een nieuwe periode is begonnen, zodat half ingevulde formulieren blijven staan
+      if (nu !== lastSeenPeriod) {
+        if (viewPeriod === lastSeenPeriod) viewPeriod = nu;
+        lastSeenPeriod = nu;
+        render();
+      }
+    });
+
+    // Opstartscherm na de animatie laten wegvagen (of meteen bij een tik)
+    function hideSplash(delay) {
+      const el = document.getElementById('splash');
+      if (!el || el.dataset.weg) return;
+      setTimeout(() => {
+        if (el.dataset.weg) return;
+        el.dataset.weg = '1';
+        el.classList.add('splash-uit');
+        setTimeout(() => el.remove(), 320);
+      }, delay);
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      saveState();
+      initNavigation();
+      render();
+      // Web-app: offline werken en opslag laten bewaren (niet in de Android-app)
+      if (!NATIVE && 'serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost') && document.querySelector('link[rel="manifest"]')) {
+        const hadVersie = !!navigator.serviceWorker.controller; // eerste bezoek: geen melding
+        navigator.serviceWorker.register('sw.js').catch((e) => console.warn('Service worker:', e));
+        let herladen = false;
+        navigator.serviceWorker.addEventListener('controllerchange', () => {
+          if (herladen || !hadVersie) return;
+          herladen = true;
+          showToast('Nieuwe versie geïnstalleerd. Sluit de app en open hem opnieuw.', 'success');
+        });
+      }
+      if (!NATIVE && navigator.storage && navigator.storage.persist) {
+        navigator.storage.persist().catch(() => {});
+      }
+      const splash = document.getElementById('splash');
+      if (splash) {
+        const kort = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        splash.addEventListener('click', () => hideSplash(0));
+        hideSplash(kort ? 400 : 1350);
+      }
+    });
+  </script>
+</body>
+</html>
