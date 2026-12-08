@@ -528,6 +528,7 @@
         accent: 'blauw',                 // accentkleur van knoppen, ring en grafieken
         tekstGrootte: 'normaal',         // 'klein' | 'normaal' | 'groot'
         trillen: true,                   // korte trilling bij opslaan/verwijderen (Android)
+        autoBevestigen: true,            // geplande diensten tellen vanzelf mee zodra ze voorbij zijn
         urenWeergave: 'lijst',           // 'lijst' | 'kalender'
         locatieKleuren: {}               // { "Objectnaam": kleurnummer }
       };
@@ -850,6 +851,7 @@
         accent: has(ACCENTEN, ps.accent) ? ps.accent : 'blauw',
         tekstGrootte: ['klein', 'normaal', 'groot'].includes(ps.tekstGrootte) ? ps.tekstGrootte : 'normaal',
         trillen: ps.trillen !== false,
+        autoBevestigen: ps.autoBevestigen !== false,
         urenWeergave: ps.urenWeergave === 'kalender' ? 'kalender' : 'lijst',
         locatieKleuren: {}
       };
@@ -1496,7 +1498,7 @@
       // Bedragen zonder speciale spaties, zodat het standaardlettertype ze goed toont
       const eur = (v) => `€ ${(Number.isFinite(v) ? v : 0).toFixed(2).replace('.', ',').replace(/\B(?=(\d{3})+(?!\d),)/g, '.')}`;
       const uur = (v) => `${(Number.isFinite(v) ? v : 0).toFixed(2).replace('.', ',')} u`;
-      const plat = (t) => String(t).replace(/[   ]/g, ' ').replace(/[–—]/g, '-').replace(/−/g, '-').replace(/·/g, '|');
+      const plat = (t) => String(t).replace(/[   ]/g, ' ').replace(/[–—]/g, '-').replace(/−/g, '-').replace(/·/g, '•');
       const acc = ACCENTEN[state.settings.accent] || ACCENTEN.blauw;
       const rgbVan = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
       const kleur = { inkt: [15, 23, 42], grijs: [100, 116, 139], licht: [241, 245, 249], lijn: [226, 232, 240], blauw: rgbVan(acc.donker), logo: rgbVan(acc.kleur), groen: [5, 150, 105], amber: [180, 83, 9] };
@@ -1514,7 +1516,7 @@
         doc.rect(0, 0, W, 30, 'F');
         if (logo) doc.addImage(logo.data, 'PNG', M, 6, 18 * logo.ratio, 18);
         tekst('BOULBAR', M + 21, 15, { vet: true, grootte: 17, kleur: [255, 255, 255] });
-        tekst('Uren & toeslagen | Periode-overzicht', M + 21, 21.5, { grootte: 9, kleur: kleur.logo });
+        tekst('Uren & toeslagen • Periode-overzicht', M + 21, 21.5, { grootte: 9, kleur: kleur.logo });
         tekst(`${titel}`, W - M, 14, { vet: true, grootte: 12, kleur: [255, 255, 255], align: 'right' });
         tekst(formatPeriodRange(sum.start), W - M, 20.5, { grootte: 9, kleur: [203, 213, 225], align: 'right' });
       };
@@ -1542,6 +1544,14 @@
         tekst(waarde, bx + 3.5, by + 12.2, { vet: true, grootte: 11.5, kleur: k });
       });
       y += 2 * 19 + 6;
+      const onbevestigd = alle.filter((x) => x.gepland && shiftEndDate(x).getTime() <= Date.now());
+      if (onbevestigd.length) {
+        doc.setFillColor(254, 243, 199); doc.setDrawColor(245, 158, 11); doc.setLineWidth(0.4);
+        doc.roundedRect(M, y - 2, B, 13, 2, 2, 'FD');
+        tekst(`Let op: ${onbevestigd.length} geplande dienst${onbevestigd.length === 1 ? '' : 'en'} in het verleden ${onbevestigd.length === 1 ? 'is' : 'zijn'} nog niet bevestigd en ${onbevestigd.length === 1 ? 'telt' : 'tellen'} niet mee in de totalen.`, M + 4, y + 3.3, { vet: true, grootte: 8.5, kleur: [146, 64, 14] });
+        tekst('Bevestig ze in de app bij Uren, of zet "Geplande diensten automatisch bevestigen" aan bij Instellingen > Algemeen.', M + 4, y + 8, { grootte: 7.8, kleur: [146, 64, 14] });
+        y += 17;
+      }
 
       // Tabel met diensten
       const kol = [
@@ -1702,7 +1712,21 @@
       });
     }
 
+    // Geplande diensten die voorbij zijn vanzelf bevestigen (als die instelling aan staat)
+    function autoBevestig() {
+      if (!state.settings.autoBevestigen) return 0;
+      const nu = Date.now();
+      let n = 0;
+      state.shifts.forEach((x) => { if (x.gepland && shiftEndDate(x).getTime() <= nu) { x.gepland = false; n += 1; } });
+      if (n) saveState();
+      return n;
+    }
+    setInterval(() => {
+      if (autoBevestig() > 0 && (activeTab === 'overzicht' || activeTab === 'jaar')) render();
+    }, 60000);
+
     function render() {
+      autoBevestig();
       periodCache.clear();
       updateNavActiveState();
       const main = document.getElementById('main-content');
@@ -2366,6 +2390,7 @@
           </div>
           ${checkbox('verlofMetToeslagen', s.verlofMetToeslagen, 'Toeslagen doorbetalen bij verlof, vakantie en ziekte', 'Ook de ORT en feestdagtoeslag van de gemiste dienst meerekenen. Uit: alleen basisuurloon.')}
           ${checkbox('pilotRegels', s.pilotRegels, 'Pilotrooster-regels (nieuwe roostersystematiek)', `Over elk uur boven je contracturen in een periode ${tariefVoor(todayISO()).toeslagen.pilotFmt}% toeslag; over elk uur op een roostervrije dag ${tariefVoor(todayISO()).toeslagen.pilotRoostervrij}%. De overwerktoeslag vanaf 152 uur en de verschuivingstoeslag vervallen. Uit: de gewone CAO-regels.`)}
+          ${checkbox('autoBevestigen', s.autoBevestigen, 'Geplande diensten automatisch bevestigen', 'Zodra de eindtijd van een geplande dienst voorbij is, telt hij vanzelf mee als gewerkt. Wijkt een dienst af? Pas hem dan achteraf aan. Uit: je bevestigt zelf.')}
           ${checkbox('minurenDoorbetalen', s.minurenDoorbetalen, 'Minuren doorbetalen', 'Werk je in een periode minder dan je contracturen, dan worden de ontbrekende uren aan het eind van de periode tegen basisuurloon meegeteld.')}
           <div class="pt-1 border-t border-slate-800 grid grid-cols-2 gap-3">
             <p class="col-span-2 text-xs font-semibold text-slate-300 mt-3">Lopend saldo plus-/minuren</p>
@@ -3381,6 +3406,7 @@
           s.verlofMetToeslagen = fd.get('verlofMetToeslagen') === 'on';
           s.minurenDoorbetalen = fd.get('minurenDoorbetalen') === 'on';
           s.pilotRegels = fd.get('pilotRegels') === 'on';
+          s.autoBevestigen = fd.get('autoBevestigen') === 'on';
           viewPeriod = currentPeriodIndex();
           saveState(); render(); showToast('Instellingen opgeslagen.', 'success');
         });
