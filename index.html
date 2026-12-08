@@ -2961,6 +2961,14 @@
         try { w.res(new TextDecoder().decode(Uint8Array.from(atob(data), (c) => c.charCodeAt(0)))); } catch (e) { w.rej(e); }
       } else w.rej(new Error(data || 'Ophalen mislukt'));
     };
+    // Web-app: standaard-doorgever (Cloudflare Worker van BOULBAR) voor ORTEC-roosterlinks
+    const STANDAARD_DOORGEVER = 'https://boulbar-rooster.jordycluse1.workers.dev';
+    const isOrtecLink = (u) => { try { return /(^|\.)(ortecapps|orteccloud)\.com$/i.test(new URL(String(u).replace(/^webcal:/i, 'https:')).hostname); } catch (e) { return false; } };
+    function doorgeverVoor(link) {
+      if (NATIVE) return '';
+      if (state.settings.roosterProxy) return state.settings.roosterProxy;
+      return isOrtecLink(link) ? STANDAARD_DOORGEVER : '';
+    }
     function haalRoosterOp(url) {
       const link = String(url).trim().replace(/^webcal:/i, 'https:');
       if (NATIVE && typeof window.AndroidBridge.fetchText === 'function') {
@@ -2972,7 +2980,7 @@
         });
       }
       // Web-app: via je eigen doorgever (Cloudflare Worker) als die is ingesteld
-      const proxy = state.settings.roosterProxy;
+      const proxy = doorgeverVoor(link);
       const doel = proxy ? `${proxy}/?url=${encodeURIComponent(link)}` : link;
       return fetch(doel, { cache: 'no-store' }).then((r) => {
         if (proxy && !r.ok) return r.text().then((t) => { throw new Error(`Doorgever: ${t.slice(0, 120) || `fout ${r.status}`}`); });
@@ -2980,7 +2988,7 @@
         return r.text();
       }).catch((err) => {
         // Een web-app mag sommige links niet zelf ophalen (beveiliging van de browser)
-        if (err instanceof TypeError && proxy) throw new Error('Doorgever niet bereikbaar: controleer het adres van je Worker');
+        if (err instanceof TypeError && proxy) throw new Error(state.settings.roosterProxy ? 'Doorgever niet bereikbaar: controleer het adres van je Worker' : 'Doorgever niet bereikbaar: controleer je internetverbinding');
         if (err instanceof TypeError) { const e = new Error('cors'); e.cors = true; throw e; }
         throw err;
       });
@@ -3055,6 +3063,7 @@
       const wanneer = st.roosterSyncAt ? new Date(st.roosterSyncAt) : null;
       const wanneerTekst = wanneer ? `${wanneer.toISOString().slice(0, 10) === new Date().toISOString().slice(0, 10) ? 'vandaag' : formatShortDate(formatDateISO(wanneer))} om ${pad2(wanneer.getHours())}:${pad2(wanneer.getMinutes())}` : 'nog niet';
       const cors = st.roosterFout === 'cors';
+      const autoAan = !NATIVE && !!(st.roosterProxy || isOrtecLink(st.roosterLink));
       return `
         <section id="rooster-link-kaart" class="${CARD} space-y-2.5">
           <div class="flex items-center gap-3">
@@ -3081,15 +3090,16 @@
             <button type="button" id="rooster-plak-verwerk" class="w-full py-2.5 rounded-2xl bg-sky-400 text-slate-950 text-xs font-bold touch-manipulation">Rooster verwerken</button>
           </div>` : st.roosterFout ? `<p class="text-[11px] text-amber-300">Laatste poging mislukt: ${escapeHtml(st.roosterFout)}</p>` : ''}
           ${!NATIVE ? `
-          <details id="proxy-details" class="rounded-2xl bg-slate950/60 border border-slate-800 px-3 py-2.5" ${cors && !st.roosterProxy ? 'open' : ''}>
-            <summary class="text-xs font-semibold text-slate-200 cursor-pointer">Automatisch bijwerken op iPhone ${st.roosterProxy ? '<span class="text-emerald-300">· aan</span>' : ''}</summary>
+          <details id="proxy-details" class="rounded-2xl bg-slate950/60 border border-slate-800 px-3 py-2.5" ${cors && !autoAan ? 'open' : ''}>
+            <summary class="text-xs font-semibold text-slate-200 cursor-pointer">Automatisch bijwerken op iPhone ${autoAan ? '<span class="text-emerald-300">· aan</span>' : ''}</summary>
             <div class="mt-2 space-y-2 text-[11px] text-slate-400 leading-relaxed">
-              <p>Met je eigen gratis <strong>Cloudflare Worker</strong> als doorgever haalt de web-app je rooster zelf op, net als op Android. Plak hier het adres van je Worker (eindigt op <strong>workers.dev</strong>).</p>
+              <p>Roosterlinks van <strong>ORTEC/ESS</strong> haalt de web-app automatisch op via de BOULBAR-doorgever, net als op Android. Je hoeft niets in te stellen. De doorgever geeft je rooster alleen door en bewaart niets.</p>
+              <p>${st.roosterProxy ? 'Je gebruikt nu je <strong>eigen doorgever</strong>.' : 'Liever een eigen doorgever (Cloudflare Worker)? Plak hier het adres (eindigt op <strong>workers.dev</strong>).'}</p>
               <div class="flex gap-2">
-                <input id="proxy-input" type="url" inputmode="url" autocomplete="off" placeholder="https://boulbar-rooster.….workers.dev" value="${escapeHtml(st.roosterProxy)}" class="${INPUT} px-3 min-w-0 text-sm placeholder:text-slate-500" />
+                <input id="proxy-input" type="url" inputmode="url" autocomplete="off" placeholder="https://….workers.dev" value="${escapeHtml(st.roosterProxy)}" class="${INPUT} px-3 min-w-0 text-sm placeholder:text-slate-500" />
                 <button type="button" id="proxy-opslaan" class="shrink-0 px-3 rounded-2xl bg-sky-400 text-slate-950 text-xs font-bold touch-manipulation">Opslaan</button>
               </div>
-              ${st.roosterProxy ? '<button type="button" id="proxy-weg" class="text-[11px] text-slate-400 underline">Doorgever weghalen</button>' : ''}
+              ${st.roosterProxy ? '<button type="button" id="proxy-weg" class="text-[11px] text-slate-400 underline">Standaard doorgever gebruiken</button>' : ''}
             </div>
           </details>` : ''}
           <div class="grid grid-cols-2 gap-2">
@@ -4077,7 +4087,7 @@
         saveState();
         syncRoosterLink(false);
       });
-      on('#proxy-weg', 'click', () => { state.settings.roosterProxy = ''; saveState(); render(); });
+      on('#proxy-weg', 'click', () => { state.settings.roosterProxy = ''; state.settings.roosterFout = ''; saveState(); render(); syncRoosterLink(false); });
       on('#rooster-kopieer-btn', 'click', async () => {
         const link = state.settings.roosterLink.replace(/^webcal:/i, 'https:');
         try { await navigator.clipboard.writeText(link); showToast('Link gekopieerd.', 'success'); }
