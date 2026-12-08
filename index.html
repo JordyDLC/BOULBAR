@@ -1091,8 +1091,12 @@
 
       const pilotModus = state.settings.pilotRegels;
       if (!verlof && pilotModus) {
-        // Pilot: toeslag over uren boven contract wordt per periode berekend (zie summarizePeriod)
-        if (shift.pilotStatus === 'Roostervrij (35%)') b.pilotUren = nettoUren;
+        // Pilot: op een roostervrije dag altijd 35% over elk uur (per dienst);
+        // de 10% over uren boven contract wordt per periode berekend (zie summarizePeriod)
+        if (shift.pilotStatus === 'Roostervrij (35%)') {
+          b.pilotUren = nettoUren;
+          b.pilotToeslagBedrag = nettoUren * pct(t.pilotRoostervrij) * uurloon;
+        }
         if (nettoUren > 0 && nettoUren < r.minimumUren) b.minimumBedrag = (r.minimumUren - nettoUren) * uurloon;
       } else if (!verlof) {
         if (shift.pilotStatus === 'Roostervrij (35%)') {
@@ -1156,15 +1160,16 @@
       s.pilotMeerRoostervrij = 0;
       s.pilotMeerBedrag = 0;
       if (s.pilotModus) {
-        // Pilot: over elk uur boven je contracturen in de periode 10%; op een roostervrije dag 35%.
+        // Pilot: op een roostervrije dag altijd 35% (al per dienst berekend);
+        // over de overige uren boven je contracturen in de periode 10%.
         // De overwerktoeslag vanaf 152 uur en de verschuivingstoeslag vervallen.
         s.overuren = 0;
         s.overwerkBedrag = 0;
         s.meeruren = all.length === 0 ? 0 : Math.max(0, s.nettoUren - s.contract);
-        s.pilotMeerRoostervrij = Math.min(s.meeruren, s.pilotUren);
-        s.pilotMeerOverig = s.meeruren - s.pilotMeerRoostervrij;
-        s.pilotMeerBedrag = (s.pilotMeerOverig * (r.toeslagen.pilotFmt || 0) / 100
-          + s.pilotMeerRoostervrij * (r.toeslagen.pilotRoostervrij || 0) / 100) * r.basisUurloon;
+        s.pilotMeerRoostervrij = 0;
+        // uren op een roostervrije dag hebben al 35% en krijgen niet nog eens 10%
+        s.pilotMeerOverig = Math.max(0, s.meeruren - s.pilotUren);
+        s.pilotMeerBedrag = s.pilotMeerOverig * (r.toeslagen.pilotFmt || 0) / 100 * r.basisUurloon;
       } else {
         s.overuren = Math.max(0, s.nettoUren - s.overwerkGrens);
         s.overwerkBedrag = s.overuren * ((r.toeslagen.overwerk || 0) / 100) * r.basisUurloon;
@@ -1344,7 +1349,7 @@
         `;;;;;;;Totaal uren;${n2(sum.urenTotaal)}`,
         `;;;;;;;Contracturen;${n2(sum.contract)}`,
         sum.pilotModus
-          ? `;;;;;;;Uren boven contract (pilot);${n2(sum.pilotMeerOverig)};Op roostervrije dag;${n2(sum.pilotMeerRoostervrij)};Pilottoeslag (EUR);${n2(sum.pilotMeerBedrag)}`
+          ? `;;;;;;;Uren boven contract (pilot, 10%);${n2(sum.pilotMeerOverig)};Op roostervrije dag (35%);${n2(sum.pilotUren)};Pilottoeslag (EUR);${n2(sum.pilotMeerBedrag + sum.pilotToeslagBedrag)}`
           : `;;;;;;;Overuren (boven ${formatNum(sum.overwerkGrens)});${n2(sum.overuren)};Overwerktoeslag (EUR);${n2(sum.overwerkBedrag)}`,
         `;;;;;;;Minuren;${n2(sum.minuren)};Minuren doorbetaald (EUR);${n2(sum.minurenBedrag)}`,
         `;;;;;;;Bruto periode (EUR);${n2(sum.bruto)}`,
@@ -1896,7 +1901,7 @@
             </div>
             <div class="rounded-2xl bg-slate950/60 border border-slate-800 px-2 py-2.5">
               <p class="text-[11px] text-slate-400">Roostervrije dag</p>
-              <p class="text-sm font-bold ${sum.pilotMeerRoostervrij > 0 ? 'text-emerald-400' : 'text-white'} mt-0.5">${formatHours(sum.pilotMeerRoostervrij)}</p>
+              <p class="text-sm font-bold ${sum.pilotUren > 0 ? 'text-emerald-400' : 'text-white'} mt-0.5">${formatHours(sum.pilotUren)}</p>
               <p class="text-[10px] text-slate-500">+${t.pilotRoostervrij}% toeslag</p>
             </div>
             <div class="rounded-2xl bg-slate950/60 border border-slate-800 px-2 py-2.5">
@@ -1905,7 +1910,7 @@
               <p class="text-[10px] text-slate-500">${state.settings.minurenDoorbetalen ? (sum.afgelopen ? 'doorbetaald' : 'na afloop betaald') : 'niet betaald'}</p>
             </div>
           </div>
-          <p class="text-[11px] text-slate-500">Contract deze periode: ${formatNum(sum.contract)} u. Toeslag over elk uur daarboven; uren op een roostervrije dag tellen eerst mee voor de 35%.</p>` : `
+          <p class="text-[11px] text-slate-500">Contract deze periode: ${formatNum(sum.contract)} u. ${t.pilotFmt}% over elk uur daarboven. Op een roostervrije dag altijd ${t.pilotRoostervrij}% over elk uur; die uren krijgen niet nog eens ${t.pilotFmt}%.</p>` : `
           <div class="grid grid-cols-3 gap-2 text-center">
             <div class="rounded-2xl bg-slate950/60 border border-slate-800 px-2 py-2.5">
               <p class="text-[11px] text-slate-400">Meeruren</p>
@@ -2152,8 +2157,8 @@
         [`Feestdagtoeslag (${t.feestdag}%)`, `${formatHours(sum.feestdagUren)} · stapelt op ORT`, sum.feestdagToeslagBedrag, 'text-amber-300', true, 'feestdag'],
         [`Oudjaarsdag na 16:00 (${t.oudjaarNa16}%)`, `${formatHours(sum.oudjaarUren)} · stapelt op ORT`, sum.oudjaarToeslagBedrag, 'text-amber-300', true, 'oudjaar'],
         ['Pilotrooster (Roostervrij / FMT)', `${formatHours(sum.pilotUren)} · extra pilottoeslag`, sum.pilotToeslagBedrag, 'text-sky-300', !sum.pilotModus, 'pilot'],
-        [`Pilot: uren boven contract (${t.pilotFmt}%)`, `${formatHours(sum.pilotMeerOverig)} boven ${formatNum(sum.contract)} u`, sum.pilotMeerOverig * (t.pilotFmt / 100) * r.basisUurloon, 'text-sky-300', sum.pilotModus, 'boven'],
-        [`Pilot: roostervrije dag (${t.pilotRoostervrij}%)`, `${formatHours(sum.pilotMeerRoostervrij)} boven contract op roostervrije dag`, sum.pilotMeerRoostervrij * (t.pilotRoostervrij / 100) * r.basisUurloon, 'text-sky-300', sum.pilotModus, 'pilot'],
+        [`Pilot: uren boven contract (${t.pilotFmt}%)`, `${formatHours(sum.pilotMeerOverig)} boven ${formatNum(sum.contract)} u${sum.pilotUren > 0 ? ' (excl. roostervrije dag)' : ''}`, sum.pilotMeerOverig * (t.pilotFmt / 100) * r.basisUurloon, 'text-sky-300', sum.pilotModus, 'boven'],
+        [`Pilot: roostervrije dag (${t.pilotRoostervrij}%)`, `${formatHours(sum.pilotUren)} gewerkt op roostervrije dag`, sum.pilotToeslagBedrag, 'text-sky-300', sum.pilotModus, 'pilot'],
         ['Verschuivingstoeslag', `${formatHours(sum.verschuivingUren)} · dienst later bekend`, sum.verschuivingBedrag, 'text-sky-300', sum.verschuivingBedrag > 0, 'verschuiving'],
         [`Overwerktoeslag (${t.overwerk}%)`, `${formatHours(sum.overuren)} boven ${formatNum(sum.overwerkGrens)} u`, sum.overwerkBedrag, 'text-emerald-300', sum.overwerkBedrag > 0, 'boven'],
         [`Aanvulling minimaal ${r.minimumUren} uur`, 'korte diensten aangevuld (art. 45)', sum.minimumBedrag, 'text-slate-100', sum.minimumBedrag > 0, 'minimum'],
@@ -2360,7 +2365,7 @@
             </label>
           </div>
           ${checkbox('verlofMetToeslagen', s.verlofMetToeslagen, 'Toeslagen doorbetalen bij verlof, vakantie en ziekte', 'Ook de ORT en feestdagtoeslag van de gemiste dienst meerekenen. Uit: alleen basisuurloon.')}
-          ${checkbox('pilotRegels', s.pilotRegels, 'Pilotrooster-regels (nieuwe roostersystematiek)', `Over elk uur boven je contracturen in een periode ${tariefVoor(todayISO()).toeslagen.pilotFmt}% toeslag, op een roostervrije dag ${tariefVoor(todayISO()).toeslagen.pilotRoostervrij}%. De overwerktoeslag vanaf 152 uur en de verschuivingstoeslag vervallen. Uit: de gewone CAO-regels.`)}
+          ${checkbox('pilotRegels', s.pilotRegels, 'Pilotrooster-regels (nieuwe roostersystematiek)', `Over elk uur boven je contracturen in een periode ${tariefVoor(todayISO()).toeslagen.pilotFmt}% toeslag; over elk uur op een roostervrije dag ${tariefVoor(todayISO()).toeslagen.pilotRoostervrij}%. De overwerktoeslag vanaf 152 uur en de verschuivingstoeslag vervallen. Uit: de gewone CAO-regels.`)}
           ${checkbox('minurenDoorbetalen', s.minurenDoorbetalen, 'Minuren doorbetalen', 'Werk je in een periode minder dan je contracturen, dan worden de ontbrekende uren aan het eind van de periode tegen basisuurloon meegeteld.')}
           <div class="pt-1 border-t border-slate-800 grid grid-cols-2 gap-3">
             <p class="col-span-2 text-xs font-semibold text-slate-300 mt-3">Lopend saldo plus-/minuren</p>
@@ -3232,7 +3237,7 @@
           ])}
           ${art('text-emerald-300', 'Pilotrooster nieuwe roostersystematiek', state.settings.pilotRegels ? 'Pilot · aan' : 'Pilot · uit', [
             `${b(`Boven je contracturen (${t.pilotFmt}%):`)} over ieder uur dat je in een periode meer werkt dan je contracturen. Geldt voor full-timers en part-timers.`,
-            `${b(`Roostervrije dag (${t.pilotRoostervrij}%):`)} over uren boven je contracturen die je op een roostervrije dag werkt. Kies bij de dienst "Roostervrije dag".`,
+            `${b(`Roostervrije dag (${t.pilotRoostervrij}%):`)} over elk uur dat je op een roostervrije dag werkt, ook als je nog onder je contracturen zit. Kies bij de dienst "Roostervrije dag". Deze uren krijgen niet nog eens de ${t.pilotFmt}%.`,
             `${b('Vervallen in de pilot:')} de overwerktoeslag vanaf 152 uur en de verschuivingstoeslag. Je werkt nooit verplicht meer dan je contracturen.`,
             `${b('Aan/uit:')} Instellingen → Algemeen → Pilotrooster-regels (nu ${state.settings.pilotRegels ? 'aan' : 'uit'}).`,
             `${b('Periodes:')} ${state.settings.periodeModus === 'eigen' ? 'elke 28 dagen vanaf je eigen startdatum.' : 'standaard Beveiligingsbranche: periode 1 t/m 13 = week 1–4, 5–8, … 49–52. In een jaar met 53 weken is week 53 periode 14 (één week; contracturen en overwerkgrens tellen dan voor een kwart).'}`
