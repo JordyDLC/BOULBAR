@@ -267,6 +267,7 @@
 
   <!-- Verborgen bestandskiezer voor het terugzetten van een back-up -->
   <input type="file" id="import-file-input" accept=".json,application/json" class="hidden" />
+  <input type="file" id="loonstrook-file-input" accept="application/pdf,.pdf" class="hidden" />
   <input type="file" id="rooster-file-input" accept="application/pdf,.pdf,.ics,text/calendar" class="hidden" />
 
   <script>
@@ -1814,9 +1815,10 @@
           <svg class="w-20 h-20 mx-auto" style="color:var(--logo, #38bdf8)" aria-hidden="true"><use href="#boulbar-logo" /></svg>
           <div class="space-y-1.5">
             <h2 class="text-lg font-extrabold text-white">Welkom bij BOULBAR</h2>
-            <p class="text-sm text-slate-300 leading-relaxed">Vul eerst je eigen gegevens in: je <strong>uurloon</strong>, je <strong>contracturen</strong> en je <strong>reiskosten</strong>. Die staan op je loonstrook. Daarna rekent de app alles voor je uit.</p>
+            <p class="text-sm text-slate-300 leading-relaxed">Stel eerst je eigen gegevens in: je <strong>uurloon</strong>, je <strong>contracturen</strong> en je <strong>reiskosten</strong>. Het snelst gaat het met je loonstrook (PDF); je kunt het ook zelf invullen.</p>
           </div>
-          <button type="button" id="welkom-loon-btn" class="${BTN_PRIMARY}">Loon &amp; Toeslagen invullen</button>
+          <button type="button" id="welkom-ls-btn" class="${BTN_PRIMARY}">Loonstrook importeren (PDF)</button>
+          <button type="button" id="welkom-loon-btn" class="w-full ${BTN_SECONDARY}">Zelf invullen</button>
           <button type="button" id="welkom-import-btn" class="w-full ${BTN_SECONDARY}">Ik heb een back-up: terugzetten</button>
           <p class="text-[11px] text-slate-500">De toeslagpercentages uit de cao staan al klaar; die kun je later aanpassen.</p>
         </section>`;
@@ -2382,6 +2384,7 @@
 
     function renderInstellingenTab() {
       if (!settingsSection) settingsSection = 'tarieven';
+      if (loonstrookImport) return renderLoonstrookImport();
       return renderSettings() + (settingsSection === 'spelregels' ? renderSpelregelsTab() : '');
     }
 
@@ -2400,6 +2403,10 @@
       const t = tr.toeslagen;
       const isFirst = editingTariefIdx === 0;
       return `
+        <button type="button" id="ls-import-btn" class="w-full flex items-center gap-3 rounded-2xl bg-sky-500/10 border border-sky-400/30 px-3.5 py-3 text-left touch-manipulation">
+          <span class="w-9 h-9 shrink-0 rounded-xl bg-sky-400/20 text-sky-300 flex items-center justify-center">${icoon('geld', 'w-5 h-5')}</span>
+          <span><span class="block text-sm font-bold text-white">Loonstrook importeren (PDF)</span><span class="block text-[11px] text-slate-400">Uurloon, contracturen, percentages en saldi automatisch overnemen</span></span>
+        </button>
         <div class="space-y-2">
           <p class="text-xs text-slate-400">Verandert je loon of de cao? Maak nieuwe tarieven met een ingangsdatum. Oudere periodes blijven dan met de oude tarieven gerekend.</p>
           <div class="flex flex-wrap gap-1.5">
@@ -3013,6 +3020,273 @@
             <button type="button" id="rooster-ontkoppel-btn" class="py-2.5 rounded-2xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 text-xs font-semibold touch-manipulation">Ontkoppelen</button>
           </div>
         </section>`;
+    }
+
+    // ----- Loonstrook (PDF) lezen: uurloon, contracturen, percentages, saldi en bedragen -----
+    let loonstrookImport = null;   // { gevonden, keuzes, vanaf }
+
+    function nlGetal(t) {
+      let v = String(t == null ? '' : t).trim();
+      if (!/^-?[\d.]*\d,\d{1,3}-?$/.test(v) && !/^-?\d+-?$/.test(v)) return null;
+      const neg = v.endsWith('-') || v.startsWith('-');
+      v = v.replace(/-/g, '').replace(/\./g, '').replace(',', '.');
+      const n = Number(v);
+      return Number.isFinite(n) ? (neg ? -n : n) : null;
+    }
+
+    async function leesLoonstrook(buffer) {
+      const lines = await pdfToLines(buffer);
+      const L = lines.map((l) => l.items.map((i) => ({ x: i.x, s: String(i.str).trim() })));
+      const res = { toeslagen: {} };
+      // Kopgegevens: waarde staat op de regel onder het label, ongeveer op dezelfde plek
+      const onder = (label) => {
+        for (let i = 0; i < L.length - 1; i++) {
+          const it = L[i].find((x) => x.s.toLowerCase() === label);
+          if (!it) continue;
+          let best = null;
+          for (const x of L[i + 1]) if (Math.abs(x.x - it.x) < 22 && (!best || Math.abs(x.x - it.x) < Math.abs(best.x - it.x))) best = x;
+          if (best) return best.s.split(/\s+/)[0];
+        }
+        return null;
+      };
+      // Waarde rechts naast een label op dezelfde regel (vak rechtsboven)
+      const rechts = (label) => {
+        for (const regel of L) {
+          const i = regel.findIndex((x) => x.s.toUpperCase() === label);
+          if (i >= 0 && regel[i + 1]) return regel[i + 1].s;
+        }
+        return null;
+      };
+      res.uurloon = nlGetal(onder('ov.uurln.'));
+      res.arbeidsduur = nlGetal(onder('arbeidsduur'));
+      res.contrUrenWeek = nlGetal(onder('contr.uren'));
+      res.parttime = nlGetal(rechts('PARTTIME %'));
+      res.saldoVak = nlGetal(rechts('SALDO VAK.UREN'));
+      res.saldoMin = nlGetal(rechts('SALDO MINUREN'));
+      const alles = L.map((r) => r.map((x) => x.s).join(' ')).join('\n');
+      const pm = alles.match(/(\d{2})-(\d{2})-(\d{2,4})\s*TM\s*(\d{2})-(\d{2})-(\d{2,4})/i);
+      if (pm) {
+        const jaar = (j) => (j.length === 2 ? `20${j}` : j);
+        res.periodeStart = `${jaar(pm[3])}-${pm[2]}-${pm[1]}`;
+        res.periodeEind = `${jaar(pm[6])}-${pm[5]}-${pm[4]}`;
+      }
+      // Regels in de tabel: omschrijving links, "deze periode" in de eerste getalkolom
+      const rijen = [];
+      let kolom = null;
+      for (const regel of L) {
+        const kop = regel.find((x) => x.s.toLowerCase() === 'deze periode');
+        if (kop) { kolom = kop.x; continue; }
+        if (kolom === null) continue;
+        const labelDelen = regel.filter((x) => x.x < kolom - 30).map((x) => x.s);
+        const losLabel = regel.filter((x) => x.x >= kolom - 80 && x.x < kolom - 10 && !nlGetal(x.s)).map((x) => x.s);
+        const waarde = regel.find((x) => x.x >= kolom - 10 && x.x < kolom + 45 && nlGetal(x.s) !== null);
+        const label = (labelDelen.length ? labelDelen : losLabel).join(' ').replace(/\s+/g, ' ').trim().toLowerCase();
+        if (label) rijen.push({ label, waarde: waarde ? nlGetal(waarde.s) : null });
+      }
+      const eerste = (re) => rijen.find((r) => re.test(r.label));
+      const pctUit = (re, min100) => {
+        const r = eerste(re);
+        if (!r) return null;
+        const m = r.label.match(/(\d+(?:,\d+)?)\s*%/);
+        if (!m) return null;
+        const v = Number(m[1].replace(',', '.'));
+        return min100 ? v - 100 : v;
+      };
+      res.toeslagen.avond = pctUit(/^avonddienst/, true);
+      res.toeslagen.nacht = pctUit(/^nachtdienst/, true);
+      res.toeslagen.weekend = pctUit(/^weekenddienst/, true);
+      res.toeslagen.pilotFmt = pctUit(/^\d+% toeslag/);
+      res.toeslagen.pilotRoostervrij = pctUit(/^roostervrije/);
+      Object.keys(res.toeslagen).forEach((k) => { if (!(res.toeslagen[k] > 0 && res.toeslagen[k] < 200)) delete res.toeslagen[k]; });
+      res.ziektePct = pctUit(/^ziekuren/);
+      res.wachtdag = rijen.some((r) => /^wachtdag/.test(r.label));
+      const resVg = eerste(/^res vg/), basisVg = eerste(/^basis vg/);
+      if (resVg && basisVg && resVg.waarde && basisVg.waarde) res.vakantiegeldPct = Math.round((resVg.waarde / basisVg.waarde) * 10000) / 100;
+      const bet = eerste(/^betalingen$/);
+      res.betalingen = bet ? bet.waarde : null;
+      const bonus = rijen.filter((r) => /^(bonus|eenmalige|eindejaars)/.test(r.label) && r.waarde);
+      res.bonus = bonus.length ? bonus.reduce((t, r) => t + r.waarde, 0) : null;
+      const reis = rijen.filter((r) => /reis|woon-werk|km/.test(r.label) && r.waarde);
+      res.reiskosten = reis.length ? reis.reduce((t, r) => t + r.waarde, 0) : null;
+      const netto = eerste(/^netto$/);
+      res.netto = netto ? netto.waarde : null;
+      // Controle uurloon: bedrag / uren zonder toeslag
+      const uz = rijen.filter((r) => /^uren zonder toeslag/.test(r.label));
+      if (!res.uurloon && uz.length >= 2 && uz[1].waarde) res.uurloon = Math.round((uz[0].waarde / uz[1].waarde) * 100) / 100;
+      return res;
+    }
+
+    async function handleLoonstrookFile(file) {
+      if (!file) return;
+      showToast('Loonstrook wordt gelezen…', 'info');
+      try {
+        const g = await leesLoonstrook(new Uint8Array(await file.arrayBuffer()));
+        if (!g.uurloon && !g.arbeidsduur) {
+          showToast('Deze loonstrook herken ik niet. Vul je gegevens zelf in bij Loon & Toeslagen.', 'error');
+          return;
+        }
+        loonstrookImport = { gevonden: g, keuzes: null, vanaf: null };
+        const tc = document.getElementById('toast-container');
+        if (tc) tc.innerHTML = '';
+        settingsSection = 'tarieven';
+        activeTab = 'instellingen';
+        render();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      } catch (err) {
+        console.error(err);
+        showToast('Dit bestand kon niet als loonstrook gelezen worden.', 'error');
+      }
+    }
+    function startLoonstrookImport() {
+      const input = document.getElementById('loonstrook-file-input');
+      input.value = '';
+      input.click();
+    }
+
+    // Wat er met de gevonden gegevens kan gebeuren (sleutel, label, nieuwe waarde, huidige waarde)
+    function loonstrookVoorstellen() {
+      const g = loonstrookImport.gevonden;
+      const idx = g.periodeStart ? periodIndexFor(g.periodeStart) : null;
+      const r = tariefVoor(g.periodeStart || todayISO());
+      const t = r.toeslagen;
+      const ingesteld = state.settings.loonIngesteld;
+      const lijst = [];
+      const nr = (v, d = 2) => (v == null ? '—' : formatNum(Math.round(v * 10 ** d) / 10 ** d));
+      if (g.uurloon) lijst.push(['uurloon', 'Basis uurloon', formatEuro(g.uurloon), ingesteld ? formatEuro(r.basisUurloon) : 'leeg', !ingesteld || Math.abs(g.uurloon - r.basisUurloon) > 0.004]);
+      if (g.arbeidsduur) lijst.push(['contract', 'Contracturen per periode', `${nr(g.arbeidsduur)} u${g.contrUrenWeek ? ` (${nr(g.contrUrenWeek)} u per week)` : ''}`, ingesteld ? `${nr(r.contractUren)} u` : 'leeg', !ingesteld || Math.abs(g.arbeidsduur - r.contractUren) > 0.004]);
+      const tl = { avond: 'Avond', nacht: 'Nacht', weekend: 'Weekend', pilotFmt: 'Flex/meerwerk', pilotRoostervrij: 'Roostervrij' };
+      const tk = Object.keys(g.toeslagen);
+      if (tk.length) {
+        const anders = tk.some((k) => g.toeslagen[k] !== t[k]);
+        lijst.push(['toeslagen', 'Toeslagpercentages', tk.map((k) => `${tl[k]} ${nr(g.toeslagen[k])}%`).join(' · '), tk.map((k) => `${nr(t[k])}%`).join(' · '), anders]);
+      }
+      if (g.ziektePct != null) lijst.push(['ziekte', 'Loon bij ziekte', `${nr(g.ziektePct)}%`, `${nr(r.ziektePct)}%`, g.ziektePct !== r.ziektePct]);
+      if (g.vakantiegeldPct != null) lijst.push(['vakantiegeld', 'Vakantiegeld', `${nr(g.vakantiegeldPct)}%`, `${nr(r.vakantiegeldPct)}%`, Math.abs(g.vakantiegeldPct - r.vakantiegeldPct) > 0.004]);
+      if (g.reiskosten == null && r.retourKm > 0 && ingesteld) lijst.push(['geenreis', 'Reiskosten', 'staan niet op je loonstrook → retourafstand 0', `${nr(r.retourKm)} km`, false]);
+      if (g.wachtdag && !state.settings.wachtdag) lijst.push(['wachtdag', 'Wachtdag bij ziekte', 'aan (staat op je loonstrook)', 'uit', true]);
+      if (g.saldoVak != null && idx !== null) lijst.push(['vakantie', 'Saldo vakantie-uren', `${nr(g.saldoVak)} u na ${periodName(idx)}`, (() => { const v = vakantieOverzicht(Number(g.periodeStart.slice(0, 4))); return `${nr(v.saldo)} u nu in de app`; })(), true]);
+      if (g.saldoMin != null && idx !== null) lijst.push(['minuren', 'Saldo minuren', `${nr(g.saldoMin)} u tekort na ${periodName(idx)}`, (() => { const v = lopendSaldo(idx); return v === null ? 'niet bijgehouden' : `${formatSigned(v)} in de app`; })(), true]);
+      if (idx !== null && (g.betalingen != null || g.netto != null)) {
+        const delen = [g.betalingen != null ? `bruto ${formatEuro(g.betalingen)}` : '', g.bonus ? `bonus ${formatEuro(g.bonus)}` : '', g.reiskosten ? `reiskosten ${formatEuro(g.reiskosten)}` : '', g.netto != null ? `netto ${formatEuro(g.netto)}` : ''].filter(Boolean);
+        lijst.push(['loonstrook', `Loonstrook ${periodName(idx)}`, delen.join(' · '), state.loonstroken[periodStartFor(idx)] ? 'al ingevuld' : 'nog leeg', true]);
+      }
+      return lijst;
+    }
+
+    function renderLoonstrookImport() {
+      const g = loonstrookImport.gevonden;
+      const lijst = loonstrookVoorstellen();
+      if (!loonstrookImport.keuzes) loonstrookImport.keuzes = Object.fromEntries(lijst.map((x) => [x[0], x[4]]));
+      const idx = g.periodeStart ? periodIndexFor(g.periodeStart) : null;
+      const eerdereDiensten = idx !== null && state.shifts.some((x) => x.datum < periodStartFor(idx));
+      if (!loonstrookImport.vanaf) loonstrookImport.vanaf = state.settings.loonIngesteld && eerdereDiensten ? 'periode' : 'begin';
+      const tariefKeuze = ['uurloon', 'contract', 'toeslagen', 'ziekte', 'vakantiegeld', 'geenreis'].some((k) => loonstrookImport.keuzes[k]);
+      return `
+        <section id="loonstrook-import" class="rounded-3xl bg-slate900 border border-sky-400/40 p-4 space-y-3 shadow-xl">
+          <div>
+            <h2 class="text-sm font-bold text-white">Gevonden op je loonstrook</h2>
+            <p class="text-xs text-slate-400 mt-0.5">${g.periodeStart ? `Periode ${formatShortDate(g.periodeStart)} – ${formatShortDate(g.periodeEind)} ${g.periodeEind.slice(0, 4)}` : 'Periode niet gevonden'}${g.parttime ? ` · parttime ${formatNum(g.parttime)}%` : ''}. Vink aan wat je wilt overnemen.</p>
+          </div>
+          <div class="space-y-2">
+            ${lijst.map(([k, label, nieuw, huidig]) => `
+            <label class="flex items-start gap-3 rounded-2xl bg-slate950/60 border border-slate-800 px-3 py-2.5 cursor-pointer">
+              <input type="checkbox" data-ls-keuze="${k}" ${loonstrookImport.keuzes[k] ? 'checked' : ''} class="ls-keuze mt-0.5 w-5 h-5 accent-sky-500 shrink-0" />
+              <span class="min-w-0"><span class="block text-sm font-semibold text-slate-100">${label}</span>
+                <span class="block text-xs text-sky-200">${nieuw}</span>
+                <span class="block text-[11px] text-slate-500">nu: ${huidig}</span></span>
+            </label>`).join('')}
+          </div>
+          ${tariefKeuze && state.settings.loonIngesteld ? `
+          <div class="rounded-2xl bg-slate950/60 border border-slate-800 px-3 py-2.5 space-y-1.5">
+            <p class="text-xs font-semibold text-slate-300">Loon en percentages laten gelden</p>
+            <label class="flex items-center gap-2 text-xs text-slate-300"><input type="radio" name="ls-vanaf" value="begin" ${loonstrookImport.vanaf === 'begin' ? 'checked' : ''} class="ls-vanaf w-4 h-4 accent-sky-500" />vanaf het begin (alle periodes)</label>
+            ${idx !== null ? `<label class="flex items-center gap-2 text-xs text-slate-300"><input type="radio" name="ls-vanaf" value="periode" ${loonstrookImport.vanaf === 'periode' ? 'checked' : ''} class="ls-vanaf w-4 h-4 accent-sky-500" />vanaf ${periodName(idx)} (${formatShortDate(g.periodeStart)}); eerdere periodes houden hun tarieven</label>` : ''}
+          </div>` : ''}
+          <div class="grid grid-cols-2 gap-2">
+            <button type="button" id="ls-annuleer" class="${BTN_SECONDARY}">Annuleren</button>
+            <button type="button" id="ls-toepassen" class="py-3 px-3 rounded-2xl bg-sky-400 hover:bg-sky-300 text-slate-950 text-sm font-bold touch-manipulation min-h-[48px]">Overnemen</button>
+          </div>
+        </section>`;
+    }
+
+    function pasLoonstrookToe() {
+      const g = loonstrookImport.gevonden;
+      const k = loonstrookImport.keuzes;
+      const idx = g.periodeStart ? periodIndexFor(g.periodeStart) : null;
+      const st = state.settings;
+      const gedaan = [];
+      const tariefWijzigen = ['uurloon', 'contract', 'toeslagen', 'ziekte', 'vakantiegeld', 'geenreis'].some((x) => k[x]);
+      if (tariefWijzigen) {
+        const vanaf = !st.loonIngesteld || loonstrookImport.vanaf !== 'periode' || idx === null ? BEGIN_DATUM : periodStartFor(idx);
+        let tr = st.tarieven.find((t) => t.vanaf === vanaf);
+        if (!tr) {
+          tr = { ...structuredClone(tariefVoor(vanaf)), vanaf };
+          st.tarieven = sortTarieven([...st.tarieven, tr]);
+          tr = st.tarieven.find((t) => t.vanaf === vanaf);
+        }
+        // Wijzigingen ook doorvoeren in latere tarieven die nog dezelfde waarde hadden
+        const latere = st.tarieven.filter((t) => t.vanaf > vanaf);
+        const zet = (veld, waarde) => {
+          const oud = tr[veld];
+          tr[veld] = waarde;
+          latere.forEach((t) => { if (t[veld] === oud) t[veld] = waarde; });
+        };
+        if (k.uurloon && g.uurloon) { zet('basisUurloon', g.uurloon); gedaan.push('uurloon'); }
+        if (k.contract && g.arbeidsduur) { zet('contractUren', g.arbeidsduur); gedaan.push('contracturen'); }
+        if (k.ziekte && g.ziektePct != null) { zet('ziektePct', g.ziektePct); gedaan.push('ziekte'); }
+        if (k.vakantiegeld && g.vakantiegeldPct != null) { zet('vakantiegeldPct', g.vakantiegeldPct); gedaan.push('vakantiegeld'); }
+        if (k.geenreis) { zet('retourKm', 0); gedaan.push('reiskosten'); }
+        if (k.toeslagen) {
+          Object.entries(g.toeslagen).forEach(([sl, v]) => {
+            const oud = tr.toeslagen[sl];
+            tr.toeslagen[sl] = v;
+            latere.forEach((t) => { if (t.toeslagen[sl] === oud) t.toeslagen[sl] = v; });
+          });
+          gedaan.push('toeslagen');
+        }
+        if (!st.loonIngesteld && k.uurloon && k.contract) {
+          if (k.geenreis === undefined && g.reiskosten == null) tr.retourKm = 0;
+          st.loonIngesteld = true;
+        }
+        editingTariefIdx = st.tarieven.findIndex((t) => t.vanaf === vanaf);
+      }
+      if (k.wachtdag) { st.wachtdag = true; gedaan.push('wachtdag'); }
+      if (k.vakantie && g.saldoVak != null && idx !== null) {
+        // Startsaldo zo kiezen dat het saldo na deze periode gelijk is aan de loonstrook
+        const jaar = Number(g.periodeStart.slice(0, 4));
+        const indices = periodsInYear(jaar).filter((i) => i <= idx);
+        let opbouw = 0, opname = 0;
+        indices.forEach((i) => { opbouw += summarizePeriod(i).vakantieOpbouw; });
+        state.shifts.forEach((x) => { if (x.soort === 'vakantie' && !x.gepland && indices.includes(periodIndexFor(x.datum))) opname += calculateShiftBreakdown(x).vakantieUren; });
+        st.vakantieMeegenomen[jaar] = Math.round((g.saldoVak - opbouw + opname) * 100) / 100;
+        gedaan.push('vakantie-uren');
+      }
+      if (k.minuren && g.saldoMin != null && idx !== null) {
+        // Lopend saldo vanaf de volgende periode, beginnend met het tekort van de loonstrook
+        st.saldoVanaf = periodStartFor(idx + 1);
+        st.saldoStartUren = -Math.round(g.saldoMin * 100) / 100;
+        gedaan.push('minuren');
+      }
+      if (k.loonstrook && idx !== null) {
+        const start = periodStartFor(idx);
+        const oud = state.loonstroken[start] || {};
+        state.loonstroken[start] = {
+          bruto: g.betalingen != null ? Math.round((g.betalingen - (g.reiskosten || 0)) * 100) / 100 : (oud.bruto ?? null),
+          reiskosten: g.reiskosten != null ? g.reiskosten : (oud.reiskosten ?? null),
+          bonus: g.bonus != null ? g.bonus : (oud.bonus ?? null),
+          netto: g.netto != null ? g.netto : (oud.netto ?? null)
+        };
+        gedaan.push('loonstrook');
+      }
+      loonstrookImport = null;
+      saveState();
+      if (gedaan.length && state.settings.loonIngesteld) {
+        render();
+        showToast(`Overgenomen: ${gedaan.join(', ')}.`, 'success');
+      } else {
+        render();
+        showToast(gedaan.length ? `Overgenomen: ${gedaan.join(', ')}. Vul nu nog je uurloon en contracturen in.` : 'Niets overgenomen.', 'info');
+      }
     }
 
     function standaardPauze(row, pauze) {
@@ -3673,6 +3947,12 @@
       on('.go-uren-btn', 'click', () => gotoTab('uren'));
       on('#welkom-loon-btn', 'click', () => { settingsSection = 'tarieven'; editingTariefIdx = 0; gotoTab('instellingen'); });
       on('#welkom-import-btn', 'click', startImport);
+      on('#welkom-ls-btn', 'click', startLoonstrookImport);
+      on('#ls-import-btn', 'click', startLoonstrookImport);
+      on('.ls-keuze', 'change', (e) => { loonstrookImport.keuzes[e.currentTarget.dataset.lsKeuze] = e.currentTarget.checked; render(); });
+      on('.ls-vanaf', 'change', (e) => { loonstrookImport.vanaf = e.currentTarget.value; });
+      on('#ls-annuleer', 'click', () => { loonstrookImport = null; render(); });
+      on('#ls-toepassen', 'click', pasLoonstrookToe);
       on('.install-hint-close', 'click', () => {
         installHintWeg = true;
         try { localStorage.setItem('uren_install_hint_weg', '1'); } catch (e) { /* negeren */ }
@@ -4165,6 +4445,7 @@
       backdrop.addEventListener('click', (e) => { if (e.target === backdrop) closeModal(); });
       document.getElementById('import-file-input').addEventListener('change', (e) => handleImportFile(e.target.files && e.target.files[0]));
       document.getElementById('rooster-file-input').addEventListener('change', (e) => handleRoosterFile(e.target.files && e.target.files[0]));
+      document.getElementById('loonstrook-file-input').addEventListener('change', (e) => handleLoonstrookFile(e.target.files && e.target.files[0]));
     }
 
     // Nieuwe periode of verlopen geplande diensten tonen als de app weer op de voorgrond komt
