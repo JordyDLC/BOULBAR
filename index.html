@@ -530,6 +530,7 @@
         autoBevestigen: true,            // geplande diensten tellen vanzelf mee zodra ze voorbij zijn
         tienProcent: 'buiten',           // pilot 10%: 'buiten' = extra/verlengde diensten buiten rooster, 'contract' = elk uur boven contract
         wachtdag: true,                  // eerste ziektedag onbetaald
+        caoMeldingen: {},                // { 'cao-2027': 'overgenomen' | 'genegeerd' }
         roosterLink: '',                 // agendalink (.ics) van het rooster, bijv. ESS/ORTEC
         roosterSyncAt: 0,                // laatste keer opgehaald (ms)
         roosterFout: '',                 // '' | 'cors' | foutmelding
@@ -863,6 +864,7 @@
         autoBevestigen: ps.autoBevestigen !== false,
         tienProcent: ps.tienProcent === 'contract' ? 'contract' : 'buiten',
         wachtdag: ps.wachtdag !== false,
+        caoMeldingen: ps.caoMeldingen && typeof ps.caoMeldingen === 'object' ? Object.fromEntries(Object.entries(ps.caoMeldingen).filter(([, v]) => typeof v === 'string')) : {},
         roosterLink: /^(https|webcal):\/\//i.test(String(ps.roosterLink || '')) ? String(ps.roosterLink).trim().slice(0, 600) : '',
         roosterSyncAt: Number(ps.roosterSyncAt) || 0,
         roosterFout: String(ps.roosterFout || '').slice(0, 200),
@@ -1852,8 +1854,61 @@
         </section>`;
     }
 
+    // ----- Nieuwe cao: eenmalige melding om de nieuwe tarieven over te nemen -----
+    const CAO_UPDATES = [{
+      id: 'cao-2027',
+      titel: 'Nieuwe cao 2027',
+      toonVanaf: '2026-12-28',          // ingangsdatum van de nieuwe cao
+      ingangsdag: '2027-01-04',          // valt in loonperiode 1 van 2027
+      loonPct: 3.4,
+      reiskostenPerKm: 0.25,
+      tekst: 'Vanaf loonperiode 1 van 2027: uurloon +3,4% en reiskosten € 0,25 per km (boven 40 km enkele reis komt daar € 0,16 per km bij).'
+    }];
+    function openCaoUpdate() {
+      if (!state.settings.loonIngesteld) return null;
+      const vandaag = todayISO();
+      return CAO_UPDATES.find((u) => {
+        if (vandaag < u.toonVanaf || state.settings.caoMeldingen[u.id]) return false;
+        const start = periodStartFor(periodIndexFor(u.ingangsdag));
+        return !state.settings.tarieven.some((t) => t.vanaf >= start);   // nog geen tarieven vanaf die periode
+      }) || null;
+    }
+    function neemCaoOver(u) {
+      const idx = periodIndexFor(u.ingangsdag);
+      const start = periodStartFor(idx);
+      const basis = tariefVoor(start);
+      const nieuw = { ...structuredClone(basis), vanaf: start };
+      nieuw.basisUurloon = Math.round(basis.basisUurloon * (1 + u.loonPct / 100) * 100) / 100;
+      if (u.reiskostenPerKm) nieuw.reiskostenPerKm = u.reiskostenPerKm;
+      state.settings.tarieven = sortTarieven([...state.settings.tarieven, nieuw]);
+      state.settings.caoMeldingen[u.id] = 'overgenomen';
+      saveState(); render();
+      showToast(`Nieuwe tarieven vanaf ${periodName(idx)}: uurloon ${formatEuro(nieuw.basisUurloon)}. Controleer het met je eerste loonstrook.`, 'success', { duur: 6000 });
+    }
+
     function renderBanners() {
       let html = '';
+      const cao = openCaoUpdate();
+      if (cao) {
+        const huidig = tariefVoor(periodStartFor(periodIndexFor(cao.ingangsdag)));
+        const nieuwLoon = Math.round(huidig.basisUurloon * (1 + cao.loonPct / 100) * 100) / 100;
+        html += `
+        <section id="cao-banner" class="rounded-3xl bg-gradient-to-br from-emerald-500/20 to-slate900 border border-emerald-400/40 p-4 space-y-2.5">
+          <div class="flex items-start gap-3">
+            <span class="w-10 h-10 shrink-0 rounded-2xl bg-emerald-500/20 text-emerald-300 flex items-center justify-center">${icoon('geld', 'w-5 h-5')}</span>
+            <div class="min-w-0">
+              <p class="text-sm font-bold text-white">${cao.titel}: nieuwe tarieven overnemen?</p>
+              <p class="text-xs text-emerald-100/90 leading-relaxed mt-0.5">${cao.tekst}</p>
+              <p class="text-xs text-white mt-1.5">Jouw uurloon: <strong>${formatEuro(huidig.basisUurloon)} → ${formatEuro(nieuwLoon)}</strong> · reiskosten ${formatEuro(huidig.reiskostenPerKm)} → ${formatEuro(cao.reiskostenPerKm)} per km</p>
+            </div>
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <button type="button" id="cao-negeer-btn" class="py-2.5 rounded-2xl bg-slate-800 border border-slate-700 text-slate-200 text-xs font-semibold touch-manipulation min-h-[42px]">Niet nodig</button>
+            <button type="button" id="cao-overnemen-btn" class="py-2.5 rounded-2xl bg-emerald-500 text-white text-xs font-bold touch-manipulation min-h-[42px]">Overnemen</button>
+          </div>
+          <p class="text-[11px] text-slate-400">Periodes tot en met 2026 houden je huidige tarieven. Het precieze nieuwe uurloon staat op je eerste loonstrook van 2027.</p>
+        </section>`;
+      }
       if (IS_IOS && !IS_STANDALONE && !installHintWeg) {
         html += `
         <section class="rounded-3xl bg-sky-950/50 border border-sky-500/30 p-4 space-y-2">
@@ -3961,6 +4016,14 @@
       on('.remove-demo-btn', 'click', () => {
         state.shifts = state.shifts.filter((s) => !String(s.id).startsWith('demo-'));
         saveState(); render(); showToast('Voorbeelddiensten verwijderd.', 'info');
+      });
+      on('#cao-overnemen-btn', 'click', () => { const u = openCaoUpdate(); if (u) neemCaoOver(u); });
+      on('#cao-negeer-btn', 'click', () => {
+        const u = openCaoUpdate();
+        if (!u) return;
+        state.settings.caoMeldingen[u.id] = 'genegeerd';
+        saveState(); render();
+        showToast('Oké. Je kunt nieuwe tarieven altijd zelf maken bij Loon & Toeslagen.', 'info');
       });
       on('.rooster-weg-ja', 'click', () => {
         const n = roosterWeg.length;
