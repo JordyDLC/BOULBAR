@@ -2295,7 +2295,23 @@
       if (!viaTerug) { try { if (history.state && history.state.rooster) history.back(); } catch (e) { /* */ } }
       render(); window.scrollTo({ top: 0 });
     }
-    window.addEventListener('popstate', () => { if (roosterPagina) sluitRoosterPagina(true); });
+    function sluitInstelling(viaTerug) {
+      if (!settingsSection) return;
+      settingsSection = null;
+      if (!viaTerug) { try { if (history.state && history.state.instelling) history.back(); } catch (e) { /* */ } }
+      render(); window.scrollTo({ top: 0 });
+    }
+    // Android: terugknop / terugvegen. Geeft true als er een pagina is gesloten.
+    window.__terug = () => {
+      if (roosterPagina) { sluitRoosterPagina(); return true; }
+      if (activeTab === 'instellingen' && settingsSection && !loonstrookImport) { sluitInstelling(); return true; }
+      return false;
+    };
+    // Terugvegen (of de terugknop van de telefoon/browser) sluit de open pagina
+    window.addEventListener('popstate', () => {
+      if (roosterPagina) sluitRoosterPagina(true);
+      else if (activeTab === 'instellingen' && settingsSection && !loonstrookImport) sluitInstelling(true);
+    });
     function roosterTijdlijn(vanaf, tot) {
       const nu = Date.now();
       const uitgelicht = volgendeDienst();
@@ -4412,8 +4428,12 @@
       on('#rk-volgende', 'click', () => maandStap(1));
       on('#rooster-vorige-btn', 'click', () => { roosterPagina.vanaf = addDaysISO(roosterPagina.vanaf, -7); render(); });
       on('#rooster-meer-btn', 'click', () => { roosterPagina.tot = addDaysISO(roosterPagina.tot, 14); render(); });
-      on('.settings-tab-btn', 'click', (e) => { settingsSection = e.currentTarget.dataset.settings; trilling('licht'); render(); window.scrollTo({ top: 0 }); });
-      on('#settings-terug-btn', 'click', () => { settingsSection = null; render(); window.scrollTo({ top: 0 }); });
+      on('.settings-tab-btn', 'click', (e) => {
+        settingsSection = e.currentTarget.dataset.settings; trilling('licht');
+        try { history.pushState({ instelling: settingsSection }, ''); } catch (err) { /* geen geschiedenis */ }
+        render(); window.scrollTo({ top: 0 });
+      });
+      on('#settings-terug-btn', 'click', () => sluitInstelling());
       on('#rooster-import-btn', 'click', startRoosterImport);
       on('.thema-btn', 'click', (e) => {
         state.settings.thema = e.currentTarget.dataset.thema;
