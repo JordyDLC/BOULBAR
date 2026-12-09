@@ -537,6 +537,7 @@
         roosterFout: '',                 // '' | 'cors' | foutmelding
         roosterProxy: '',                // eigen doorgever (Cloudflare Worker) voor de web-app
         urenWeergave: 'lijst',           // 'lijst' | 'kalender'
+        roosterWeergave: 'lijst',        // hele rooster: 'lijst' | 'kalender'
         locatieKleuren: {}               // { "Objectnaam": kleurnummer }
       };
     }
@@ -873,6 +874,7 @@
         roosterFout: String(ps.roosterFout || '').slice(0, 200),
         roosterProxy: /^https:\/\/[^\s?#]+$/i.test(String(ps.roosterProxy || '')) ? String(ps.roosterProxy).trim().replace(/\/+$/, '').slice(0, 300) : '',
         urenWeergave: ps.urenWeergave === 'kalender' ? 'kalender' : 'lijst',
+        roosterWeergave: ps.roosterWeergave === 'kalender' ? 'kalender' : 'lijst',
         locatieKleuren: {}
       };
       if (ps.locatieKleuren && typeof ps.locatieKleuren === 'object') {
@@ -2336,6 +2338,47 @@
             ${html}
           </ul>`;
     }
+    // Kalender per maand voor het hele rooster (met ook geplande diensten)
+    function renderRoosterKalender() {
+      const rp = roosterPagina;
+      if (!rp.maand) rp.maand = todayISO().slice(0, 7);
+      if (!rp.dag || rp.dag.slice(0, 7) !== rp.maand) rp.dag = rp.maand === todayISO().slice(0, 7) ? todayISO() : `${rp.maand}-01`;
+      const [j, m] = rp.maand.split('-').map(Number);
+      const eerste = `${rp.maand}-01`;
+      const dagen = new Date(Date.UTC(j, m, 0)).getUTCDate();
+      const eersteDow = (new Date(isoToUTC(eerste)).getUTCDay() + 6) % 7;
+      const cellen = [];
+      for (let i = 0; i < eersteDow; i++) cellen.push('<div></div>');
+      for (let d = 1; d <= dagen; d++) {
+        const iso = `${rp.maand}-${String(d).padStart(2, '0')}`;
+        const lijst = state.shifts.filter((x) => x.datum === iso).sort((a, b) => a.startTijd.localeCompare(b.startTijd));
+        const uren = lijst.reduce((t, x) => t + calculateShiftBreakdown(x).nettoUren, 0);
+        const gekozen = iso === rp.dag, vandaag = iso === todayISO();
+        cellen.push(`
+          <button type="button" data-rkdag="${iso}" class="rk-dag kal-dag relative rounded-2xl border flex flex-col items-center pt-1.5 pb-1 gap-1 touch-manipulation ${
+            gekozen ? 'bg-sky-400/20 border-sky-400/70' : vandaag ? 'bg-slate900 border-sky-400/40' : 'bg-slate900 border-slate-800'}">
+            ${holidayName(iso) ? '<span class="absolute top-1 right-1.5 w-1.5 h-1.5 rounded-full bg-amber-400"></span>' : ''}
+            <span class="text-[13px] font-bold leading-none ${vandaag ? 'text-sky-300' : 'text-white'}">${d}</span>
+            <span class="flex gap-[3px] h-[7px]">${lijst.slice(0, 3).map((x) => `<span class="kal-stip ${isVerlof(x) ? 'verlof' : ''}" ${x.locatie && !isVerlof(x) ? `style="${lokStijl(x.locatie)}"` : ''}></span>`).join('')}</span>
+            <span class="text-[10px] leading-none text-slate-300 min-h-[10px]">${uren ? formatNum(Math.round(uren * 10) / 10) + 'u' : '&nbsp;'}</span>
+          </button>`);
+      }
+      const maandNaam = new Intl.DateTimeFormat('nl-NL', { month: 'long', year: 'numeric' }).format(new Date(j, m - 1, 1));
+      return `
+        <section id="rooster-kalender" class="${CARD} space-y-2.5 px-3">
+          <div class="flex items-center justify-between">
+            <button type="button" id="rk-vorige" class="${NAV_BTN}" aria-label="Vorige maand">${ICON_PREV}</button>
+            <p class="text-sm font-bold text-white first-letter:uppercase">${maandNaam}</p>
+            <button type="button" id="rk-volgende" class="${NAV_BTN}" aria-label="Volgende maand">${ICON_NEXT}</button>
+          </div>
+          <div class="grid grid-cols-7 gap-1 text-center text-[11px] font-semibold text-slate-400">
+            ${['ma', 'di', 'wo', 'do', 'vr', 'za', 'zo'].map((d) => `<span>${d}</span>`).join('')}
+          </div>
+          <div class="grid grid-cols-7 gap-1">${cellen.join('')}</div>
+        </section>
+        ${roosterTijdlijn(rp.dag, rp.dag)}`;
+    }
+
     function renderRoosterPagina() {
       const { vanaf, tot } = roosterPagina;
       const st = state.settings;
@@ -2348,9 +2391,15 @@
               ${st.roosterLink && st.roosterSyncAt ? `<p class="text-[11px] text-slate-500">bijgewerkt ${new Intl.DateTimeFormat('nl-NL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(st.roosterSyncAt))}</p>` : ''}
             </div>
           </div>
+          <div class="inline-flex rounded-2xl bg-slate900 border border-slate-800 p-1">
+            ${[['lijst', 'Lijst', 'lijst'], ['kalender', 'Kalender', 'kalender']].map(([k, label, ic]) => `
+            <button type="button" data-rweergave="${k}" class="rooster-weergave-btn inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-semibold touch-manipulation ${
+              st.roosterWeergave === k ? 'bg-sky-400 text-slate-950' : 'text-slate-400'}">${icoon(ic, 'w-3.5 h-3.5')}${label}</button>`).join('')}
+          </div>
+          ${st.roosterWeergave === 'kalender' ? renderRoosterKalender() : `
           <button type="button" id="rooster-vorige-btn" class="w-full py-2.5 rounded-2xl bg-slate950/60 border border-slate-800 text-xs font-semibold text-slate-200 touch-manipulation">Laad vorige dagen</button>
           ${roosterTijdlijn(vanaf, tot)}
-          <button type="button" id="rooster-meer-btn" class="w-full py-2.5 rounded-2xl bg-slate950/60 border border-slate-800 text-xs font-semibold text-sky-300 touch-manipulation">Meer dagen tonen</button>
+          <button type="button" id="rooster-meer-btn" class="w-full py-2.5 rounded-2xl bg-slate950/60 border border-slate-800 text-xs font-semibold text-sky-300 touch-manipulation">Meer dagen tonen</button>`}
         </section>`;
     }
 
@@ -4335,6 +4384,11 @@
       on('#rooster-alles-btn', 'click', () => openRoosterPagina());
       on('.ls-lijst-rij', 'click', (e) => { const i = Number(e.currentTarget.dataset.lsPeriode); gotoTab('overzicht'); gotoPeriod(i); });
       on('#rooster-terug-btn', 'click', () => sluitRoosterPagina());
+      on('.rooster-weergave-btn', 'click', (e) => { state.settings.roosterWeergave = e.currentTarget.dataset.rweergave; saveState(); render(); });
+      on('.rk-dag', 'click', (e) => { roosterPagina.dag = e.currentTarget.dataset.rkdag; trilling('licht'); render(); });
+      const maandStap = (n) => { const [j, m] = roosterPagina.maand.split('-').map(Number); const d = new Date(j, m - 1 + n, 1); roosterPagina.maand = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; render(); };
+      on('#rk-vorige', 'click', () => maandStap(-1));
+      on('#rk-volgende', 'click', () => maandStap(1));
       on('#rooster-vorige-btn', 'click', () => { roosterPagina.vanaf = addDaysISO(roosterPagina.vanaf, -7); render(); });
       on('#rooster-meer-btn', 'click', () => { roosterPagina.tot = addDaysISO(roosterPagina.tot, 14); render(); });
       on('.settings-tab-btn', 'click', (e) => { settingsSection = e.currentTarget.dataset.settings; render(); });
