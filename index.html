@@ -183,8 +183,10 @@
     html.licht .dd-nacht { color: #3730a3; background: rgba(129,140,248,.2); }
 
     /* ===== Zwart-wit kleurbolletje ===== */
-    .zw-bol { background: linear-gradient(90deg, #000 50%, #fff 50%); box-shadow: inset 0 0 0 1.5px #fff; }
-    html.licht .zw-bol { box-shadow: inset 0 0 0 1.5px #000; }
+    .zw-bol { background: linear-gradient(90deg, #000 50%, #fff 50%) border-box; border-color: #fff !important; }
+    .zw-bol.zw-aan { outline: 2px solid #fff; outline-offset: 2px; }
+    html.licht .zw-bol { border-color: #000 !important; }
+    html.licht .zw-bol.zw-aan { outline-color: #000; }
     .zw-vink { display: inline-flex; color: #fff; mix-blend-mode: difference; }
 
     /* ===== Kleurlabels per locatie ===== */
@@ -3490,7 +3492,7 @@
         <div class="space-y-2">
           <p class="text-xs font-semibold text-slate-300">Accentkleur</p>
           <div class="flex flex-nowrap justify-between gap-1">
-            ${Object.entries(ACCENTEN).map(([k, a]) => `<button type="button" data-accent="${k}" aria-label="${a.naam}" title="${a.naam}" class="accent-btn w-[25px] h-[25px] rounded-full border-2 flex items-center justify-center transition touch-manipulation ${a.zw ? 'zw-bol' : 'text-slate-950'} ${
+            ${Object.entries(ACCENTEN).map(([k, a]) => `<button type="button" data-accent="${k}" aria-label="${a.naam}" title="${a.naam}" class="accent-btn w-[25px] h-[25px] rounded-full border-2 flex items-center justify-center transition touch-manipulation ${a.zw ? `zw-bol ${state.settings.accent === k ? 'zw-aan' : ''}` : 'text-slate-950'} ${
               state.settings.accent === k ? 'border-white scale-110' : 'border-transparent'}" ${a.zw ? '' : `style="background:${a.kleur}"`}>${state.settings.accent === k ? `<span class="${a.zw ? 'zw-vink' : ''}">${icoon('vink', 'w-3.5 h-3.5', 3)}</span>` : ''}</button>`).join('')}
           </div>
         </div>
@@ -3528,7 +3530,7 @@
               <div class="rounded-2xl bg-slate950/60 border border-slate-800 px-3 py-2.5 space-y-2">
                 ${lokLabel(naam, 'text-xs')}
                 <div class="flex flex-nowrap justify-between gap-[3px]">
-                  ${LOCATIE_KLEUREN.map((k, i) => `<button type="button" data-lok="${escapeHtml(naam)}" data-kleur="${i}" aria-label="${k.naam}" class="lok-kleur-btn w-[22px] h-[22px] shrink-0 rounded-full border-2 transition touch-manipulation ${k.zw ? 'zw-bol' : ''} ${i === gekozen ? 'border-white scale-110' : 'border-transparent'}" ${k.zw ? '' : `style="background:${k.d}"`}></button>`).join('')}
+                  ${LOCATIE_KLEUREN.map((k, i) => `<button type="button" data-lok="${escapeHtml(naam)}" data-kleur="${i}" aria-label="${k.naam}" class="lok-kleur-btn w-[22px] h-[22px] shrink-0 rounded-full border-2 transition touch-manipulation ${k.zw ? `zw-bol ${i === gekozen ? 'zw-aan' : ''}` : ''} ${i === gekozen ? 'border-white scale-110' : 'border-transparent'}" ${k.zw ? '' : `style="background:${k.d}"`}></button>`).join('')}
                 </div>
               </div>`;
             }).join('')}
