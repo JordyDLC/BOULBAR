@@ -2390,7 +2390,7 @@
         const a = licht ? aftelTekst(x) : null;
         return `
             <li class="${licht ? 'rooster-uitgelicht' : ''}">
-              <button type="button" ${licht ? 'id="vandaag-kaart"' : ''} data-rooster-dienst="${escapeHtml(x.id)}" class="rooster-rij flex items-center gap-3 py-2.5 text-left touch-manipulation ${licht ? '-mx-3 px-[11px] w-[calc(100%+1.5rem)] max-w-none my-1 rounded-2xl bg-gradient-to-br from-sky-400/25 to-sky-950/40 border border-sky-400/40 shadow-[0_0_24px_-6px_rgba(56,189,248,0.55)]' : 'w-full'}">
+              <button type="button" ${licht ? 'id="vandaag-kaart" style="margin:4px -12px;padding-left:11px;padding-right:11px;width:calc(100% + 24px);max-width:none"' : ''} data-rooster-dienst="${escapeHtml(x.id)}" class="rooster-rij flex items-center gap-3 py-2.5 text-left touch-manipulation ${licht ? 'rounded-2xl bg-gradient-to-br from-sky-400/25 to-sky-950/40 border border-sky-400/40 shadow-[0_0_24px_-6px_rgba(56,189,248,0.55)]' : 'w-full'}">
                 ${licht && a.bezig ? `<span class="w-[4.6rem] shrink-0"><span class="block text-xs font-bold text-sky-200">Nu bezig</span><span class="block text-[11px] text-sky-300/70">${escapeHtml(formatShortDate(x.datum))}</span></span>` : metDag || licht ? dagKop(x.datum, false, licht) : '<span class="w-[4.6rem] shrink-0"></span>'}
                 <span class="min-w-0 flex-1">
                   <span class="block text-sm font-semibold ${licht ? 'text-white' : 'text-slate-100'}"><span class="whitespace-nowrap">${isDienst ? `${x.startTijd} – ${x.eindTijd}` : escapeHtml(SOORTEN[x.soort])}<span class="ml-1.5 text-[11px] font-medium text-slate-400">${formatHours(b.nettoUren)}</span></span></span>
