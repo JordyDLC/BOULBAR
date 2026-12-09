@@ -2970,8 +2970,8 @@
       const vanaf = uitgelicht && uitgelicht.datum < todayISO() ? uitgelicht.datum : todayISO();
       const sync = st.roosterLink && st.roosterSyncAt ? `Bijgewerkt ${new Intl.DateTimeFormat(LOC, { hour: '2-digit', minute: '2-digit' }).format(new Date(st.roosterSyncAt))}` : '';
       return `
-        <section id="rooster-kaart" class="${CARD} space-y-3">
-          <div class="flex items-center justify-between gap-2">
+        <section id="rooster-kaart" class="space-y-3">
+          <div class="flex items-center justify-between gap-2 px-1">
             <h2 class="text-sm font-bold text-white flex items-center gap-2">${icoon('kalender', 'w-4 h-4 text-sky-300')}Mijn rooster</h2>
             <span class="text-[11px] text-slate-500">${sync || 'Komende dagen'}</span>
           </div>
