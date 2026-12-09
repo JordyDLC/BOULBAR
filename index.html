@@ -906,6 +906,7 @@
           if (!isValidISODate(start) || !v || typeof v !== 'object') return;
           const getal = (x) => { const n = x === null || x === undefined || x === '' ? null : Number(x); return Number.isFinite(n) ? n : null; };
           loonstroken[start] = { bruto: getal(v.bruto), reiskosten: getal(v.reiskosten), bonus: getal(v.bonus), netto: getal(v.netto) };
+          if (v.uren && typeof v.uren === 'object') loonstroken[start].uren = Object.fromEntries(['zonder', 'avond', 'nacht', 'weekend', 'tien', 'rv', 'ziek', 'wachtdag'].map((k) => [k, getal(v.uren[k])]));
         });
       }
       // Eenmalig: de standaard-snelknoppen Dag/Nacht hadden vroeger 30 min pauze; nu geen pauze meer standaard
@@ -2020,6 +2021,19 @@
       try {
         window.AndroidBridge.setReminders(JSON.stringify({ dagelijks: h.dagelijks, tijd: h.tijd, naDienst: h.naDienst, diensten }));
         if (typeof window.AndroidBridge.setRoosterSync === 'function') window.AndroidBridge.setRoosterSync(state.settings.roosterLink || '', h.rooster !== false);
+        if (typeof window.AndroidBridge.setWidgetData === 'function') {
+          const komend = state.shifts
+            .filter((x) => x.soort === 'dienst' && shiftEndDate(x).getTime() > now)
+            .sort((a, b) => shiftStartDate(a) - shiftStartDate(b))
+            .slice(0, 10)
+            .map((x) => {
+              const bd = calculateShiftBreakdown(x);
+              return { b: shiftStartDate(x).getTime(), e: shiftEndDate(x).getTime(), tijd: `${x.startTijd} – ${x.eindTijd}`, loc: x.locatie || '',
+                bedrag: `${formatEuro(bd.brutoDienstBedrag)} bruto`, toeslag: bd.totaalToeslagBedrag > 0.004 ? `+${formatEuro(bd.totaalToeslagBedrag)} toeslag` : '' };
+            });
+          const acc = ACCENTEN[state.settings.accent] || ACCENTEN.blauw;
+          window.AndroidBridge.setWidgetData(JSON.stringify({ accent: acc.kleur, diensten: komend }));
+        }
       } catch (e) {
         console.error(e);
       }
@@ -2465,7 +2479,7 @@
                   <div style="width: ${pct.toFixed(0)}%" class="h-full ${saldo > 0.005 ? 'bg-emerald-400' : 'bg-sky-400'}"></div>
                 </div>
                 <div class="flex items-center justify-between text-[11px] text-slate-400">
-                  <span>${w.diensten} dienst${w.diensten === 1 ? '' : 'en'} · ${formatEuro(w.bruto)}</span>
+                  <span>${w.diensten} dienst${w.diensten === 1 ? '' : 'en'} · ${formatEuro(w.bruto)} bruto</span>
                   <span class="${saldo >= 0 ? 'text-emerald-400' : 'text-amber-300'}">${formatSigned(saldo)}</span>
                 </div>
               </div>`;
@@ -2638,7 +2652,7 @@
                 ${licht && aftelTekst(x).bezig ? `<span class="block h-1.5 mt-1.5 rounded-full bg-slate-800 overflow-hidden"><span class="block h-full bg-sky-400 rounded-full" data-aftel-balk="${escapeHtml(x.id)}" style="width:${aftelTekst(x).pct.toFixed(1)}%"></span></span>` : ''}
               </span>
               <span class="shrink-0 self-center text-right">
-                <span class="block text-sm font-bold text-white">${formatEuro(b.brutoDienstBedrag)}</span>
+                <span class="block text-sm font-bold text-white whitespace-nowrap">${formatEuro(b.brutoDienstBedrag)}<span class="text-[10px] font-medium text-slate-400 ml-1">bruto</span></span>
                 ${b.totaalToeslagBedrag > 0.004 ? `<span class="block text-[10px] text-emerald-400">+${formatEuro(b.totaalToeslagBedrag)} toeslag</span>` : ''}
               </span>
             </button>`;
@@ -2890,8 +2904,50 @@
             </div>
           </div>
           ${!sum.afgelopen ? '<p class="text-[11px] text-amber-200/80">Deze periode loopt nog: vergelijk pas als al je diensten erin staan.</p>' : ''}
+          ${renderUrenCheck(sum, ls.uren)}
           <button type="submit" class="w-full ${BTN_SECONDARY}">Loonstrook opslaan</button>
         </form>`;
+    }
+
+    // Loonstrook-check: uren per soort uit de app naast de uren op je geïmporteerde loonstrook
+    function urenCheckRegels(sum, u) {
+      if (!u) return [];
+      const app = {
+        zonder: sum.dagUren, avond: sum.avondUren, nacht: sum.nachtUren, weekend: sum.weekendUren,
+        tien: sum.pilotMeerOverig || 0, rv: sum.pilotModus ? sum.pilotUren : 0, ziek: sum.ziekUren, wachtdag: sum.wachtdagUren
+      };
+      const t = sum.tarief.toeslagen;
+      const namen = {
+        zonder: 'Uren zonder toeslag', avond: `Avond (${t.avond}%)`, nacht: `Nacht (${t.nacht}%)`, weekend: `Weekend (${t.weekend}%)`,
+        tien: `Buiten rooster (${t.pilotFmt}%)`, rv: `Roostervrij (${t.pilotRoostervrij}%)`, ziek: 'Ziekuren', wachtdag: 'Wachtdaguren'
+      };
+      return Object.keys(namen)
+        .filter((k) => (u[k] !== null && u[k] !== undefined) || app[k] > 0.004)
+        .map((k) => {
+          const ls = u[k] ?? 0, a = app[k] || 0, v = Math.round((ls - a) * 100) / 100;
+          return { k, naam: namen[k], app: a, ls, verschil: v };
+        });
+    }
+    function renderUrenCheck(sum, u) {
+      const regels = urenCheckRegels(sum, u);
+      if (!regels.length) return '';
+      const fout = regels.filter((r) => Math.abs(r.verschil) >= 0.01);
+      return `
+          <div id="uren-check" class="rounded-2xl bg-slate950/60 border ${fout.length ? 'border-amber-400/40' : 'border-emerald-400/30'} px-3 py-2.5 space-y-1.5">
+            <div class="flex items-center justify-between gap-2">
+              <p class="text-xs font-semibold text-white">Loonstrook-check: uren per soort</p>
+              <p class="text-[11px] font-semibold ${fout.length ? 'text-amber-300' : 'text-emerald-400'}">${fout.length ? `${fout.length} verschil${fout.length === 1 ? '' : 'len'}` : 'Alles klopt'}</p>
+            </div>
+            <div class="grid grid-cols-[1fr_auto_auto_auto] gap-x-3 gap-y-1 text-[11px]">
+              <span class="text-slate-500">Soort</span><span class="text-slate-500 text-right">App</span><span class="text-slate-500 text-right">Strook</span><span></span>
+              ${regels.map((r) => `
+              <span class="text-slate-300">${escapeHtml(r.naam)}</span>
+              <span class="text-right text-slate-300">${formatNum(Math.round(r.app * 100) / 100)}</span>
+              <span class="text-right text-white font-semibold">${formatNum(r.ls)}</span>
+              <span class="text-right font-semibold ${Math.abs(r.verschil) < 0.01 ? 'text-emerald-400' : r.verschil < 0 ? 'text-rose-300' : 'text-sky-300'}">${Math.abs(r.verschil) < 0.01 ? '✓' : `${r.verschil > 0 ? '+' : '−'}${formatNum(Math.abs(r.verschil))}`}</span>`).join('')}
+            </div>
+            ${fout.length ? '<p class="text-[10px] text-slate-400">Min = minder uitbetaald dan je volgens de app gewerkt hebt. Toeslaguren worden soms een periode later verwerkt; kijk dan ook naar de volgende loonstrook. Klopt het niet, vraag het na bij je werkgever.</p>' : ''}
+          </div>`;
     }
 
     /**
@@ -3893,6 +3949,18 @@
       res.reiskosten = reis.length ? reis.reduce((t, r) => t + r.waarde, 0) : null;
       const netto = eerste(/^netto$/);
       res.netto = netto ? netto.waarde : null;
+      // Uren per soort: in de urentabel staan dezelfde omschrijvingen nog een keer (tweede keer = uren)
+      const urenVan = (re, alleenUren) => {
+        const r = rijen.filter((x) => re.test(x.label));
+        const u = alleenUren ? r[0] : r[1];
+        return u && Number.isFinite(u.waarde) ? u.waarde : null;
+      };
+      res.uren = {
+        zonder: urenVan(/^uren zonder toeslag/), avond: urenVan(/^avonddienst/), nacht: urenVan(/^nachtdienst/),
+        weekend: urenVan(/^weekenddienst/), tien: urenVan(/^\d+% toeslag/), rv: urenVan(/^roostervrije/),
+        ziek: urenVan(/^ziekuren/, true), wachtdag: urenVan(/^wachtdaguren/, true)
+      };
+      if (!Object.values(res.uren).some((v) => v !== null)) res.uren = null;
       // Inhoudingen behalve loonheffing (pensioen e.d.) als % van het loon zonder bonus en reiskosten
       const inh = eerste(/^inhoudingen$/), lh = eerste(/^loonhef/);
       if (inh && lh && inh.waarde && res.betalingen) {
@@ -4067,7 +4135,8 @@
           bruto: g.betalingen != null ? Math.round((g.betalingen - (g.reiskosten || 0)) * 100) / 100 : (oud.bruto ?? null),
           reiskosten: g.reiskosten != null ? g.reiskosten : (oud.reiskosten ?? null),
           bonus: g.bonus != null ? g.bonus : (oud.bonus ?? null),
-          netto: g.netto != null ? g.netto : (oud.netto ?? null)
+          netto: g.netto != null ? g.netto : (oud.netto ?? null),
+          ...(g.uren ? { uren: g.uren } : oud.uren ? { uren: oud.uren } : {})
         };
         gedaan.push('loonstrook');
       }
@@ -4075,7 +4144,8 @@
       saveState();
       if (gedaan.length && state.settings.loonIngesteld) {
         render();
-        showToast(`Overgenomen: ${gedaan.join(', ')}.`, 'success');
+        const check = g.uren && idx !== null ? urenCheckRegels(summarizePeriod(idx), g.uren).filter((r) => Math.abs(r.verschil) >= 0.01).length : null;
+        showToast(`Overgenomen: ${gedaan.join(', ')}.${check === null ? '' : check ? ` Loonstrook-check: ${check} verschil${check === 1 ? '' : 'len'} in uren, zie ${periodName(idx)} op het Overzicht.` : ' Loonstrook-check: alle uren kloppen.'}`, check ? 'info' : 'success');
       } else {
         render();
         showToast(gedaan.length ? `Overgenomen: ${gedaan.join(', ')}. Vul nu nog je uurloon en contracturen in.` : 'Niets overgenomen.', 'info');
@@ -4284,6 +4354,11 @@
             <h2 class="text-sm font-bold text-white">${editing ? 'Dienst bewerken' : 'Nieuwe dienst'}</h2>
             ${editing ? '<button type="button" id="cancel-edit-btn" class="text-xs font-semibold text-amber-300 hover:text-amber-200 px-2 py-1">Annuleren</button>' : ''}
           </div>
+          ${editing && editing.icsUid && editing.icsHandmatig ? `
+          <div id="herstel-kaart" class="rounded-2xl bg-sky-950/50 border border-sky-500/30 px-3.5 py-3 space-y-2">
+            <p class="text-[11px] text-sky-100 leading-relaxed"><strong>Zelf aangepast.</strong> Deze dienst komt uit je rooster, maar je hebt de tijden veranderd. Het rooster past de tijden daarom niet meer aan.</p>
+            <button type="button" id="herstel-rooster-btn" class="w-full py-2 rounded-2xl bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/40 text-sky-100 text-xs font-semibold touch-manipulation">${state.settings.roosterLink ? 'Herstel naar rooster' : 'Weer het rooster laten volgen'}</button>
+          </div>` : ''}
 
           <div class="flex items-center gap-1.5 overflow-x-auto pb-0.5">
             ${state.settings.sjablonen.map((sj) => `
@@ -4465,6 +4540,7 @@
                 ${b.feestdagNamen.map((n) => badge(n, amber)).join('')}
                 ${shift.feestdag === 'ja' ? badge('Feestdag (handmatig)', amber) : ''}
                 ${b.oudjaarUren > 0 ? badge('Oudjaar', amber) : ''}
+                ${shift.icsUid && shift.icsHandmatig ? badge('Zelf aangepast', 'bg-sky-500/15 text-sky-300 border border-sky-400/25') : ''}
               </div>
               <p class="text-xs text-slate-400 mt-0.5">
                 ${shift.startTijd} – ${shift.eindTijd}${shift.pauzeMinuten ? ` · pauze ${shift.pauzeMinuten} min` : ''} ·
@@ -4473,7 +4549,7 @@
               ${waarschuwingHtml(shift)}
             </div>
             <button type="button" data-uitleg="${escapeHtml(shift.id)}" class="uitleg-btn text-right shrink-0 touch-manipulation" aria-label="Uitleg van het bedrag">
-              <p class="text-sm font-bold ${shift.gepland ? 'text-slate-400' : 'text-white'}">${formatEuro(b.brutoDienstBedrag)}</p>
+              <p class="text-sm font-bold whitespace-nowrap ${shift.gepland ? 'text-slate-400' : 'text-white'}">${formatEuro(b.brutoDienstBedrag)}<span class="text-[10px] font-medium text-slate-400 ml-1">bruto</span></p>
               <p class="text-[11px] text-emerald-400">+${formatEuro(b.totaalToeslagBedrag)} toeslag</p>
               <p class="text-[10px] text-sky-300/80 underline decoration-dotted">Uitleg</p>
             </button>
@@ -4612,7 +4688,7 @@
                   ${verschil === null ? '' : Math.abs(verschil) < 0.01
                     ? `<span class="loonstrook-ok w-6 h-6 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center" title="Loonstrook klopt">${icoon('vink', 'w-3.5 h-3.5', 3)}</span>`
                     : `<span class="loonstrook-let w-6 h-6 rounded-full bg-amber-500/20 text-amber-300 flex items-center justify-center" title="Loonstrook wijkt af">${icoon('let', 'w-3.5 h-3.5', 2.4)}</span>`}
-                  <span class="text-sm font-bold text-white whitespace-nowrap">${formatEuro(s.bruto)}</span>
+                  <span class="text-sm font-bold text-white whitespace-nowrap">${formatEuro(s.bruto)}<span class="text-[10px] font-medium text-slate-400 ml-1">bruto</span></span>
                 </span>
               </button>`;
             }).join('')}
@@ -5015,7 +5091,9 @@
           const val = (k) => { const v = String(fd.get(k) || '').replace(',', '.').trim(); return v === '' || !Number.isFinite(Number(v)) ? null : Number(v); };
           const start = periodStartFor(viewPeriod);
           const entry = { bruto: val('bruto'), reiskosten: val('reiskosten'), bonus: val('bonus'), netto: val('netto') };
-          if (Object.values(entry).every((v) => v === null)) delete state.loonstroken[start];
+          const oudeUren = state.loonstroken[start] && state.loonstroken[start].uren;
+          if (Object.values(entry).every((v) => v === null) && !oudeUren) delete state.loonstroken[start];
+          else if (oudeUren) state.loonstroken[start] = { ...entry, uren: oudeUren };
           else state.loonstroken[start] = entry;
           saveState(); render(); showToast('Loonstrook opgeslagen.', 'success');
         });
@@ -5143,6 +5221,17 @@
         if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
       });
       on('#cancel-edit-btn', 'click', () => { editingShiftId = null; render(); });
+      on('#herstel-rooster-btn', 'click', async () => {
+        const x = state.shifts.find((y) => y.id === editingShiftId);
+        if (!x) return;
+        x.icsHandmatig = false;
+        editingShiftId = null;
+        saveState(); render();
+        if (!state.settings.roosterLink) { showToast('De dienst volgt weer het rooster bij de volgende import.', 'success'); return; }
+        const res = await syncRoosterLink(true);
+        if (res) showToast(`Dienst van ${formatDutchDate(x.datum)} staat weer zoals in je rooster: ${x.startTijd}–${x.eindTijd}.`, 'success');
+        else showToast('Rooster ophalen lukte niet. De dienst volgt het rooster weer zodra het bijwerken lukt.', 'info');
+      });
       on('.week-filter-btn', 'click', (e) => { weekFilter = e.currentTarget.dataset.week || 'alle'; render(); });
       on('.weergave-btn', 'click', (e) => {
         state.settings.urenWeergave = e.currentTarget.dataset.weergave;
