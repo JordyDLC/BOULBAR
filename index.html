@@ -332,6 +332,12 @@
       vink: 'M5 13l4 4L19 7',
       let: 'M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z',
       lijst: 'M4 6h16M4 12h16M4 18h16',
+      bel: 'M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9',
+      schuif: 'M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4',
+      bliksem: 'M13 10V3L4 14h7v7l9-11h-7z',
+      oog: 'M15 12a3 3 0 11-6 0 3 3 0 016 0zM2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z',
+      opslag: 'M4 7v10c0 2.21 3.582 4 8 4s8-1.79 8-4V7M4 7c0 2.21 3.582 4 8 4s8-1.79 8-4M4 7c0-2.21 3.582-4 8-4s8 1.79 8 4m0 5c0 2.21-3.582 4-8 4s-8-1.79-8-4',
+      boek: 'M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253',
       kalender: 'M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z',
       plus: 'M12 4v16m8-8H4'
     };
@@ -930,7 +936,7 @@
     let activeTab = 'overzicht';
     let roosterPagina = null;   // { vanaf: 'YYYY-MM-DD' } = hele rooster open (vanuit Overzicht)
     let editingShiftId = null;
-    let settingsSection = 'tarieven'; // 'tarieven' | 'algemeen' | 'herinnering' | 'sjablonen' | 'weergave' | 'spelregels'
+    let settingsSection = null;   // null = lijst van instellingen; // 'tarieven' | 'algemeen' | 'herinnering' | 'sjablonen' | 'weergave' | 'spelregels'
     let editingTariefIdx = state.settings.tarieven.length - 1;
     let weekFilter = 'alle';
     let viewPeriod = currentPeriodIndex();
@@ -2580,17 +2586,34 @@
      * INSTELLINGEN
      * =========================================================================
      */
+    const INSTELLINGEN = () => [
+      ['tarieven', 'Loon & Toeslagen', 'geld', 'Uurloon, contract, toeslagen en loonstroken'],
+      ['rooster', 'Rooster', 'kalender', 'Rooster-link en rooster importeren'],
+      ['algemeen', 'Algemeen', 'schuif', 'Periodes, pauze, bevestigen en meer'],
+      ['herinnering', NATIVE ? 'Meldingen & Slot' : 'Meldingen', 'bel', NATIVE ? 'Herinneringen en app-slot' : 'Herinneringen'],
+      ['sjablonen', 'Snelknoppen', 'bliksem', 'Vaste diensten met één tik invullen'],
+      ['weergave', 'Weergave', 'oog', 'Thema, accentkleur, tekstgrootte, locaties'],
+      ['gegevens', 'Agenda & Gegevens', 'opslag', 'PDF, agenda, CSV en back-up'],
+      ['spelregels', 'Handleiding', 'boek', 'Hoe de app rekent (cao en pilot)']
+    ];
+    function renderSettingsLijst() {
+      return `
+        <section class="space-y-3" id="settings-lijst">
+          <h1 class="text-lg font-extrabold text-white px-1">Instellingen</h1>
+          <div class="rounded-3xl bg-slate900 border border-slate-800 overflow-hidden divide-y divide-slate-800/80">
+            ${INSTELLINGEN().map(([key, label, ic, uitleg]) => `
+            <button type="button" data-settings="${key}" class="settings-tab-btn w-full flex items-center gap-3 px-4 py-3.5 text-left touch-manipulation hover:bg-slate-800/40">
+              <span class="w-9 h-9 shrink-0 rounded-xl bg-sky-400/15 text-sky-300 flex items-center justify-center">${icoon(ic, 'w-5 h-5')}</span>
+              <span class="min-w-0 flex-1">
+                <span class="block text-sm font-semibold text-white">${escapeHtml(label)}</span>
+                <span class="block text-[11px] text-slate-400 truncate">${escapeHtml(uitleg)}</span>
+              </span>
+              <span class="shrink-0 text-slate-500">${ICON_NEXT}</span>
+            </button>`).join('')}
+          </div>
+        </section>`;
+    }
     function renderSettings() {
-      const tabs = [
-        ['tarieven', 'Loon & Toeslagen'],
-        ['rooster', 'Rooster'],
-        ['algemeen', 'Algemeen'],
-        ['herinnering', NATIVE ? 'Meldingen & Slot' : 'Meldingen'],
-        ['sjablonen', 'Snelknoppen'],
-        ['weergave', 'Weergave'],
-        ['gegevens', 'Agenda & Gegevens'],
-        ['spelregels', 'Handleiding']
-      ];
       let body = '';
       if (settingsSection === 'tarieven') body = renderTarievenForm();
       else if (settingsSection === 'algemeen') body = renderAlgemeenForm();
@@ -2600,17 +2623,15 @@
       else if (settingsSection === 'rooster') body = renderRoosterInstellingen();
       else if (settingsSection === 'spelregels') body = '';
       else body = renderSjablonenBeheer();
+      const item = INSTELLINGEN().find(([k]) => k === settingsSection);
       return `
-        <section class="rounded-3xl bg-slate900 border border-slate-800 p-4 space-y-4 shadow-lg" id="settings-panel">
-          <h2 class="text-base font-bold text-white">Instellingen</h2>
-          <div class="grid grid-cols-2 gap-1.5">
-            ${tabs.map(([key, label], i) => `
-            <button type="button" data-settings="${key}" class="settings-tab-btn ${tabs.length % 2 && i === tabs.length - 1 ? 'col-span-2' : ''} py-2 px-2 rounded-2xl text-xs font-semibold border transition touch-manipulation min-h-[40px] ${
-              settingsSection === key ? 'bg-sky-500/20 text-sky-200 border-sky-400/40' : 'bg-slate-950/60 text-slate-400 border-slate-800 hover:text-slate-200'
-            }">${label}</button>`).join('')}
-          </div>
+        <div class="flex items-center gap-3">
+          <button type="button" id="settings-terug-btn" class="${NAV_BTN}" aria-label="Terug naar instellingen">${ICON_PREV}</button>
+          <h1 class="text-lg font-extrabold text-white leading-tight">${escapeHtml(item ? item[1] : 'Instellingen')}</h1>
+        </div>
+        ${body ? `<section class="rounded-3xl bg-slate900 border border-slate-800 p-4 space-y-4 shadow-lg" id="settings-panel">
           ${body}
-        </section>`;
+        </section>` : ''}`;
     }
 
     // Lijst van geïmporteerde loonstroken (nieuwste eerst); tik = die periode op het Overzicht
@@ -2683,8 +2704,8 @@
     }
 
     function renderInstellingenTab() {
-      if (!settingsSection) settingsSection = 'tarieven';
       if (loonstrookImport) return renderLoonstrookImport();
+      if (!settingsSection) return renderSettingsLijst();
       return renderSettings() + (settingsSection === 'spelregels' ? renderSpelregelsTab() : '');
     }
 
@@ -4391,7 +4412,8 @@
       on('#rk-volgende', 'click', () => maandStap(1));
       on('#rooster-vorige-btn', 'click', () => { roosterPagina.vanaf = addDaysISO(roosterPagina.vanaf, -7); render(); });
       on('#rooster-meer-btn', 'click', () => { roosterPagina.tot = addDaysISO(roosterPagina.tot, 14); render(); });
-      on('.settings-tab-btn', 'click', (e) => { settingsSection = e.currentTarget.dataset.settings; render(); });
+      on('.settings-tab-btn', 'click', (e) => { settingsSection = e.currentTarget.dataset.settings; trilling('licht'); render(); window.scrollTo({ top: 0 }); });
+      on('#settings-terug-btn', 'click', () => { settingsSection = null; render(); window.scrollTo({ top: 0 }); });
       on('#rooster-import-btn', 'click', startRoosterImport);
       on('.thema-btn', 'click', (e) => {
         state.settings.thema = e.currentTarget.dataset.thema;
@@ -4574,7 +4596,7 @@
             editingShiftId = null;
             editingTariefIdx = 0;
             viewPeriod = currentPeriodIndex();
-            activeTab = 'overzicht'; settingsSection = 'tarieven';
+            activeTab = 'overzicht'; settingsSection = null;
             saveState(); render(); window.scrollTo({ top: 0 }); showToast('Alle gegevens zijn gewist.', 'info');
           }
         });
@@ -4805,7 +4827,7 @@
 
     function initNavigation() {
       document.querySelectorAll('.nav-btn').forEach((btn) => {
-        btn.addEventListener('click', () => gotoTab(btn.dataset.tab || 'overzicht'));
+        btn.addEventListener('click', () => { if (btn.dataset.tab === 'instellingen') { settingsSection = null; loonstrookImport = null; } gotoTab(btn.dataset.tab || 'overzicht'); });
       });
       const backdrop = document.getElementById('modal-backdrop');
       backdrop.addEventListener('click', (e) => { if (e.target === backdrop) closeModal(); });
