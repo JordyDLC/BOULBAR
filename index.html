@@ -2029,7 +2029,7 @@
             .map((x) => {
               const bd = calculateShiftBreakdown(x);
               return { b: shiftStartDate(x).getTime(), e: shiftEndDate(x).getTime(), tijd: `${x.startTijd} – ${x.eindTijd}`, loc: x.locatie || '',
-                bedrag: `${formatEuro(bd.brutoDienstBedrag)} bruto`, toeslag: bd.totaalToeslagBedrag > 0.004 ? `+${formatEuro(bd.totaalToeslagBedrag)} toeslag` : '' };
+                bedrag: `bruto ${formatEuro(bd.brutoDienstBedrag)}`, toeslag: bd.totaalToeslagBedrag > 0.004 ? `+${formatEuro(bd.totaalToeslagBedrag)} toeslag` : '' };
             });
           const acc = ACCENTEN[state.settings.accent] || ACCENTEN.blauw;
           window.AndroidBridge.setWidgetData(JSON.stringify({ accent: acc.kleur, diensten: komend }));
@@ -2479,7 +2479,7 @@
                   <div style="width: ${pct.toFixed(0)}%" class="h-full ${saldo > 0.005 ? 'bg-emerald-400' : 'bg-sky-400'}"></div>
                 </div>
                 <div class="flex items-center justify-between text-[11px] text-slate-400">
-                  <span>${w.diensten} dienst${w.diensten === 1 ? '' : 'en'} · ${formatEuro(w.bruto)} bruto</span>
+                  <span>${w.diensten} dienst${w.diensten === 1 ? '' : 'en'} · bruto ${formatEuro(w.bruto)}</span>
                   <span class="${saldo >= 0 ? 'text-emerald-400' : 'text-amber-300'}">${formatSigned(saldo)}</span>
                 </div>
               </div>`;
@@ -2652,7 +2652,7 @@
                 ${licht && aftelTekst(x).bezig ? `<span class="block h-1.5 mt-1.5 rounded-full bg-slate-800 overflow-hidden"><span class="block h-full bg-sky-400 rounded-full" data-aftel-balk="${escapeHtml(x.id)}" style="width:${aftelTekst(x).pct.toFixed(1)}%"></span></span>` : ''}
               </span>
               <span class="shrink-0 self-center text-right">
-                <span class="block text-sm font-bold text-white whitespace-nowrap">${formatEuro(b.brutoDienstBedrag)}<span class="text-[10px] font-medium text-slate-400 ml-1">bruto</span></span>
+                <span class="block text-sm font-bold text-white whitespace-nowrap"><span class="text-[10px] font-medium text-slate-400 mr-1">bruto</span>${formatEuro(b.brutoDienstBedrag)}</span>
                 ${b.totaalToeslagBedrag > 0.004 ? `<span class="block text-[10px] text-emerald-400">+${formatEuro(b.totaalToeslagBedrag)} toeslag</span>` : ''}
               </span>
             </button>`;
@@ -4549,7 +4549,7 @@
               ${waarschuwingHtml(shift)}
             </div>
             <button type="button" data-uitleg="${escapeHtml(shift.id)}" class="uitleg-btn text-right shrink-0 touch-manipulation" aria-label="Uitleg van het bedrag">
-              <p class="text-sm font-bold whitespace-nowrap ${shift.gepland ? 'text-slate-400' : 'text-white'}">${formatEuro(b.brutoDienstBedrag)}<span class="text-[10px] font-medium text-slate-400 ml-1">bruto</span></p>
+              <p class="text-sm font-bold whitespace-nowrap ${shift.gepland ? 'text-slate-400' : 'text-white'}"><span class="text-[10px] font-medium text-slate-400 mr-1">bruto</span>${formatEuro(b.brutoDienstBedrag)}</p>
               <p class="text-[11px] text-emerald-400">+${formatEuro(b.totaalToeslagBedrag)} toeslag</p>
               <p class="text-[10px] text-sky-300/80 underline decoration-dotted">Uitleg</p>
             </button>
@@ -4688,7 +4688,7 @@
                   ${verschil === null ? '' : Math.abs(verschil) < 0.01
                     ? `<span class="loonstrook-ok w-6 h-6 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center" title="Loonstrook klopt">${icoon('vink', 'w-3.5 h-3.5', 3)}</span>`
                     : `<span class="loonstrook-let w-6 h-6 rounded-full bg-amber-500/20 text-amber-300 flex items-center justify-center" title="Loonstrook wijkt af">${icoon('let', 'w-3.5 h-3.5', 2.4)}</span>`}
-                  <span class="text-sm font-bold text-white whitespace-nowrap">${formatEuro(s.bruto)}<span class="text-[10px] font-medium text-slate-400 ml-1">bruto</span></span>
+                  <span class="text-sm font-bold text-white whitespace-nowrap"><span class="text-[10px] font-medium text-slate-400 mr-1">bruto</span>${formatEuro(s.bruto)}</span>
                 </span>
               </button>`;
             }).join('')}
