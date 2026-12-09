@@ -1986,7 +1986,7 @@
       const nietGewerkt = sum.verlofUren + sum.vakantieUren + sum.ziekUren;
 
       let html = renderPeriodNav({ withSettings: false });
-      if (viewPeriod === currentPeriodIndex()) html += renderVandaagKaart() + renderKomendRooster();
+      if (viewPeriod === currentPeriodIndex()) html += renderKomendRooster();
       html += renderBanners();
 
       if (sum.shifts.length === 0) {
@@ -2100,18 +2100,6 @@
 
       html += renderLoonstrook(sum);
       html += `
-        <section class="${CARD} space-y-3">
-          <h2 class="text-sm font-bold text-white">Agenda &amp; Gegevens</h2>
-          <p class="text-xs text-slate-400">Je gegevens staan alleen op dit apparaat. Maak af en toe een back-up.</p>
-          <button type="button" id="export-pdf-btn" class="w-full py-3 px-3 rounded-2xl bg-sky-400/15 hover:bg-sky-400/25 border border-sky-400/40 text-sky-200 text-sm font-semibold transition touch-manipulation min-h-[48px] inline-flex items-center justify-center gap-2"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg><span>Periode-overzicht als PDF</span></button>
-          <button type="button" id="export-ics-btn" class="w-full ${BTN_SECONDARY} inline-flex items-center justify-center gap-2">${ICON_CAL}<span>Diensten van deze periode naar agenda (.ics)</span></button>
-          <div class="grid grid-cols-2 gap-2.5">
-            <button type="button" id="export-csv-btn" class="${BTN_SECONDARY}">CSV deze periode</button>
-            <button type="button" id="export-json-btn" class="${BTN_SECONDARY}">Back-up maken</button>
-          </div>
-          <button type="button" id="import-json-btn" class="w-full ${BTN_SECONDARY}">Back-up terugzetten</button>
-          <button type="button" id="reset-data-btn" class="w-full py-3 px-4 rounded-2xl bg-rose-950/60 hover:bg-rose-900/60 border border-rose-500/30 text-rose-200 text-sm font-semibold transition touch-manipulation min-h-[48px]">Alles wissen</button>
-        </section>
         <p class="text-[11px] text-slate-500 leading-relaxed px-1">
           Let op: alle bedragen zijn een indicatie op basis van je eigen instellingen, geen officiële loonberekening.
           Je loonstrook is altijd leidend. Bedragen zijn bruto, vóór belasting en premies.
@@ -2250,19 +2238,33 @@
       const a = aftelTekst(x);
       const dag = x.datum === todayISO() ? 'Vandaag' : x.datum === addDaysISO(todayISO(), 1) ? 'Morgen' : x.datum === addDaysISO(todayISO(), -1) ? 'Sinds gisteren' : formatDutchDate(x.datum);
       return `
-        <section id="vandaag-kaart" class="rounded-3xl bg-gradient-to-br from-sky-400/25 to-sky-950/40 border border-sky-400/40 p-4 flex items-center gap-3.5" ${x.locatie ? `style="${lokStijl(x.locatie)}"` : ''}>
-          <div class="w-12 h-12 shrink-0 rounded-2xl bg-sky-400 text-slate-950 flex items-center justify-center">${icoon(a.bezig ? 'vink' : 'minimum', 'w-6 h-6', 2.2)}</div>
-          <div class="min-w-0 flex-1">
-            <p class="text-xs font-semibold text-sky-200">${a.bezig ? 'Nu aan het werk' : dag}${x.gepland ? ' · gepland' : ''}</p>
-            <p class="text-lg font-extrabold text-white leading-tight">${x.startTijd} – ${x.eindTijd}</p>
-            <div class="flex items-center gap-2 flex-wrap mt-1">
-              ${x.locatie ? lokLabel(x.locatie) : ''}
-              <span class="text-xs font-semibold text-sky-100" data-aftel="${escapeHtml(x.id)}">${a.tekst}</span>
-            </div>
-            ${a.bezig ? `<div class="h-1.5 mt-2 rounded-full bg-slate-800 overflow-hidden"><div class="h-full bg-sky-400 rounded-full" data-aftel-balk="${escapeHtml(x.id)}" style="width:${a.pct.toFixed(1)}%"></div></div>` : ''}
-          </div>
-        </section>`;
+          <button type="button" id="vandaag-kaart" data-rooster-dienst="${escapeHtml(x.id)}" class="rooster-rij w-full text-left rounded-2xl bg-gradient-to-br from-sky-400/20 to-sky-950/30 border border-sky-400/35 px-3 py-2.5 flex items-center gap-3 touch-manipulation">
+            <span class="w-9 h-9 shrink-0 rounded-xl bg-sky-400 text-slate-950 flex items-center justify-center">${icoon(a.bezig ? 'vink' : 'minimum', 'w-5 h-5', 2.2)}</span>
+            <span class="min-w-0 flex-1">
+              <span class="block text-[11px] font-semibold text-sky-200">${a.bezig ? 'Nu aan het werk' : dag}${x.gepland ? ' · gepland' : ''}</span>
+              <span class="block text-base font-extrabold text-white leading-tight">${x.startTijd} – ${x.eindTijd}</span>
+              <span class="flex items-center gap-2 flex-wrap mt-0.5">
+                ${x.locatie ? lokLabel(x.locatie) : ''}
+                <span class="text-[11px] font-semibold text-sky-100" data-aftel="${escapeHtml(x.id)}">${a.tekst}</span>
+              </span>
+              ${a.bezig ? `<span class="block h-1.5 mt-1.5 rounded-full bg-slate-800 overflow-hidden"><span class="block h-full bg-sky-400 rounded-full" data-aftel-balk="${escapeHtml(x.id)}" style="width:${a.pct.toFixed(1)}%"></span></span>` : ''}
+            </span>
+          </button>`;
     }
+    // Aftelling elke halve minuut bijwerken zonder het scherm opnieuw te tekenen
+    setInterval(() => {
+      document.querySelectorAll('[data-aftel]').forEach((el) => {
+        const x = state.shifts.find((y) => y.id === el.dataset.aftel);
+        if (!x) return;
+        if (shiftEndDate(x).getTime() <= Date.now()) { if (activeTab === 'overzicht') render(); return; }
+        const a = aftelTekst(x);
+        el.textContent = a.tekst;
+        const balk = document.querySelector(`[data-aftel-balk="${CSS.escape(x.id)}"]`);
+        if (balk) balk.style.width = `${a.pct.toFixed(1)}%`;
+        else if (a.bezig && activeTab === 'overzicht') render();
+      });
+    }, 30000);
+
     // ----- Mijn rooster: de komende diensten op het Overzicht -----
     function komendeDiensten(max = 5, dagen = 14) {
       const nu = Date.now(), grens = nu + dagen * 86400000;
@@ -2273,8 +2275,9 @@
         .slice(0, max);
     }
     function renderKomendRooster() {
-      const lijst = komendeDiensten();
-      if (!lijst.length) return '';
+      const vandaag = renderVandaagKaart();
+      const lijst = komendeDiensten(vandaag ? 4 : 5);
+      if (!lijst.length && !vandaag) return '';
       const st = state.settings;
       const dagNaam = (iso) => iso === todayISO() ? 'Vandaag' : iso === addDaysISO(todayISO(), 1) ? 'Morgen' : formatDutchDate(iso);
       const sync = st.roosterLink && st.roosterSyncAt ? `bijgewerkt ${new Intl.DateTimeFormat('nl-NL', { hour: '2-digit', minute: '2-digit' }).format(new Date(st.roosterSyncAt))}` : '';
@@ -2284,6 +2287,7 @@
             <h2 class="text-sm font-bold text-white flex items-center gap-2">${icoon('kalender', 'w-4 h-4 text-sky-300')}Mijn rooster</h2>
             <span class="text-[11px] text-slate-500">${sync || 'komende diensten'}</span>
           </div>
+          ${vandaag}
           <ul class="divide-y divide-slate-800/80">
             ${lijst.map((x) => {
               const b = calculateShiftBreakdown(x);
@@ -2311,19 +2315,6 @@
         </section>`;
     }
 
-    // Aftelling elke halve minuut bijwerken zonder het scherm opnieuw te tekenen
-    setInterval(() => {
-      document.querySelectorAll('[data-aftel]').forEach((el) => {
-        const x = state.shifts.find((y) => y.id === el.dataset.aftel);
-        if (!x) return;
-        if (shiftEndDate(x).getTime() <= Date.now()) { if (activeTab === 'overzicht') render(); return; }
-        const a = aftelTekst(x);
-        el.textContent = a.tekst;
-        const balk = document.querySelector(`[data-aftel-balk="${CSS.escape(x.id)}"]`);
-        if (balk) balk.style.width = `${a.pct.toFixed(1)}%`;
-        else if (a.bezig && activeTab === 'overzicht') render();
-      });
-    }, 30000);
 
     function renderVerdeling(sum) {
       const t = sum.tarief.toeslagen;
@@ -2471,6 +2462,7 @@
         ['herinnering', NATIVE ? 'Meldingen & Slot' : 'Meldingen'],
         ['sjablonen', 'Snelknoppen'],
         ['weergave', 'Weergave'],
+        ['gegevens', 'Agenda & Gegevens'],
         ['spelregels', 'Handleiding']
       ];
       let body = '';
@@ -2478,19 +2470,45 @@
       else if (settingsSection === 'algemeen') body = renderAlgemeenForm();
       else if (settingsSection === 'herinnering') body = renderHerinneringForm();
       else if (settingsSection === 'weergave') body = renderWeergaveForm();
+      else if (settingsSection === 'gegevens') body = renderGegevensForm();
       else if (settingsSection === 'spelregels') body = '';
       else body = renderSjablonenBeheer();
       return `
         <section class="rounded-3xl bg-slate900 border border-slate-800 p-4 space-y-4 shadow-lg" id="settings-panel">
           <h2 class="text-base font-bold text-white">Instellingen</h2>
           <div class="grid grid-cols-2 gap-1.5">
-            ${tabs.map(([key, label]) => `
-            <button type="button" data-settings="${key}" class="settings-tab-btn py-2 px-2 rounded-2xl text-xs font-semibold border transition touch-manipulation min-h-[40px] ${
+            ${tabs.map(([key, label], i) => `
+            <button type="button" data-settings="${key}" class="settings-tab-btn ${tabs.length % 2 && i === tabs.length - 1 ? 'col-span-2' : ''} py-2 px-2 rounded-2xl text-xs font-semibold border transition touch-manipulation min-h-[40px] ${
               settingsSection === key ? 'bg-sky-500/20 text-sky-200 border-sky-400/40' : 'bg-slate-950/60 text-slate-400 border-slate-800 hover:text-slate-200'
             }">${label}</button>`).join('')}
           </div>
           ${body}
         </section>`;
+    }
+
+    function renderGegevensForm() {
+      const start = periodStartFor(viewPeriod);
+      return `
+        <div class="space-y-3">
+          <div class="flex items-center justify-between gap-2 rounded-2xl bg-slate950/60 border border-slate-800 px-2 py-1.5">
+            <button type="button" class="period-prev-btn w-9 h-9 rounded-xl flex items-center justify-center text-slate-300 touch-manipulation" aria-label="Vorige periode">${ICON_PREV}</button>
+            <div class="text-center min-w-0">
+              <p class="text-[11px] font-semibold uppercase tracking-wider ${viewPeriod === currentPeriodIndex() ? 'text-sky-400' : 'text-amber-300'}">${periodInfo(viewPeriod).nr ? periodName(viewPeriod) : 'Loonperiode'}${viewPeriod === currentPeriodIndex() ? ' · nu' : ''}</p>
+              <p class="text-xs font-semibold text-white">${formatPeriodRange(start)}</p>
+            </div>
+            <button type="button" class="period-next-btn w-9 h-9 rounded-xl flex items-center justify-center text-slate-300 touch-manipulation" aria-label="Volgende periode">${ICON_NEXT}</button>
+          </div>
+          <p class="text-[11px] text-slate-500">PDF, agenda en CSV gaan over de gekozen periode.</p>
+          <p class="text-xs text-slate-400">Je gegevens staan alleen op dit apparaat. Maak af en toe een back-up.</p>
+          <button type="button" id="export-pdf-btn" class="w-full py-3 px-3 rounded-2xl bg-sky-400/15 hover:bg-sky-400/25 border border-sky-400/40 text-sky-200 text-sm font-semibold transition touch-manipulation min-h-[48px] inline-flex items-center justify-center gap-2"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg><span>Periode-overzicht als PDF</span></button>
+          <button type="button" id="export-ics-btn" class="w-full ${BTN_SECONDARY} inline-flex items-center justify-center gap-2">${ICON_CAL}<span>Diensten naar agenda (.ics)</span></button>
+          <div class="grid grid-cols-2 gap-2.5">
+            <button type="button" id="export-csv-btn" class="${BTN_SECONDARY}">CSV deze periode</button>
+            <button type="button" id="export-json-btn" class="${BTN_SECONDARY}">Back-up maken</button>
+          </div>
+          <button type="button" id="import-json-btn" class="w-full ${BTN_SECONDARY}">Back-up terugzetten</button>
+          <button type="button" id="reset-data-btn" class="w-full py-3 px-4 rounded-2xl bg-rose-950/60 hover:bg-rose-900/60 border border-rose-500/30 text-rose-200 text-sm font-semibold transition touch-manipulation min-h-[48px]">Alles wissen</button>
+        </div>`;
     }
 
     function renderInstellingenTab() {
@@ -4053,11 +4071,11 @@
           ])}
           ${art('text-white', 'Belangrijk', '', [
             `Deze app geeft een ${b('indicatie')} op basis van de percentages en bedragen die je zelf instelt. Het is geen officiële loonberekening en geen product van je werkgever, vakbond of cao-partijen. Je loonstrook en de geldende cao zijn altijd leidend.`,
-            'Verandert de cao of je loon? Maak bij Instellingen → Loon &amp; toeslagen nieuwe tarieven met een ingangsdatum.'
+            'Verandert de cao of je loon? Maak bij Instellingen → Loon &amp; Toeslagen nieuwe tarieven met een ingangsdatum.'
           ])}
           ${art('text-white', 'Privacy', '', [
             'Alles wat je invoert blijft op dit apparaat. Geen account, geen advertenties, geen tracking. Alleen als jij een export, back-up of agendabestand maakt, wordt er een bestand op je telefoon gezet.',
-            'Gebruik je de app op meer apparaten (bijv. Android én iPhone), dan heeft elk apparaat zijn eigen gegevens. Overzetten doe je met Back-up maken en Back-up terugzetten.',
+            'Gebruik je de app op meer apparaten (bijv. Android én iPhone), dan heeft elk apparaat zijn eigen gegevens. Overzetten doe je bij Instellingen → Agenda &amp; Gegevens met Back-up maken en Back-up terugzetten.',
             'Een rooster-PDF wordt alleen op je telefoon gelezen. De app neemt daaruit alleen datums, tijden en werkplek over; je naam, adres en personeelsnummer worden niet opgeslagen.',
             '<strong class="text-white">© 2026 A. Boulbarsse.</strong> Deze app is eigendom van A. Boulbarsse en mag niet zonder toestemming van deze ontwikkelaar worden gebruikt, gekopieerd, verspreid of aangepast.',
             'Gebruikt <span class="text-slate-400">pdf.js</span> (Mozilla, Apache-licentie 2.0) om PDF-bestanden te lezen.'
@@ -4365,7 +4383,8 @@
             editingShiftId = null;
             editingTariefIdx = 0;
             viewPeriod = currentPeriodIndex();
-            saveState(); render(); showToast('Alle gegevens zijn gewist.', 'info');
+            activeTab = 'overzicht'; settingsSection = 'tarieven';
+            saveState(); render(); window.scrollTo({ top: 0 }); showToast('Alle gegevens zijn gewist.', 'info');
           }
         });
       });
