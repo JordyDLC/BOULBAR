@@ -1986,7 +1986,7 @@
       const nietGewerkt = sum.verlofUren + sum.vakantieUren + sum.ziekUren;
 
       let html = renderPeriodNav({ withSettings: false });
-      if (viewPeriod === currentPeriodIndex()) html += renderVandaagKaart();
+      if (viewPeriod === currentPeriodIndex()) html += renderVandaagKaart() + renderKomendRooster();
       html += renderBanners();
 
       if (sum.shifts.length === 0) {
@@ -2263,6 +2263,54 @@
           </div>
         </section>`;
     }
+    // ----- Mijn rooster: de komende diensten op het Overzicht -----
+    function komendeDiensten(max = 7, dagen = 14) {
+      const nu = Date.now(), grens = nu + dagen * 86400000;
+      const vandaag = volgendeDienst();
+      return state.shifts
+        .filter((x) => (!vandaag || x.id !== vandaag.id) && shiftEndDate(x).getTime() > nu && shiftStartDate(x).getTime() < grens)
+        .sort((a, b) => shiftStartDate(a) - shiftStartDate(b))
+        .slice(0, max);
+    }
+    function renderKomendRooster() {
+      const lijst = komendeDiensten();
+      if (!lijst.length) return '';
+      const st = state.settings;
+      const dagNaam = (iso) => iso === todayISO() ? 'Vandaag' : iso === addDaysISO(todayISO(), 1) ? 'Morgen' : formatDutchDate(iso);
+      const sync = st.roosterLink && st.roosterSyncAt ? `bijgewerkt ${new Intl.DateTimeFormat('nl-NL', { hour: '2-digit', minute: '2-digit' }).format(new Date(st.roosterSyncAt))}` : '';
+      return `
+        <section id="rooster-kaart" class="${CARD} space-y-2.5">
+          <div class="flex items-center justify-between gap-2">
+            <h2 class="text-sm font-bold text-white flex items-center gap-2">${icoon('kalender', 'w-4 h-4 text-sky-300')}Mijn rooster</h2>
+            <span class="text-[11px] text-slate-500">${sync || 'komende 2 weken'}</span>
+          </div>
+          <ul class="divide-y divide-slate-800/80">
+            ${lijst.map((x) => {
+              const b = calculateShiftBreakdown(x);
+              const isDienst = x.soort === 'dienst';
+              return `
+            <li>
+              <button type="button" data-rooster-dienst="${escapeHtml(x.id)}" class="rooster-rij w-full flex items-center gap-3 py-2.5 text-left touch-manipulation">
+                <span class="w-[4.6rem] shrink-0">
+                  <span class="block text-xs font-bold text-white capitalize">${escapeHtml(dagNaam(x.datum).split(' ')[0])}</span>
+                  <span class="block text-[11px] text-slate-400">${escapeHtml(formatShortDate(x.datum))}</span>
+                </span>
+                <span class="min-w-0 flex-1">
+                  <span class="block text-sm font-semibold text-slate-100">${isDienst ? `${x.startTijd} – ${x.eindTijd}` : escapeHtml(SOORTEN[x.soort])}</span>
+                  ${x.locatie ? `<span class="block mt-0.5 truncate">${lokLabel(x.locatie)}</span>` : ''}
+                </span>
+                <span class="shrink-0 text-right">
+                  <span class="block text-xs font-semibold text-slate-200">${formatHours(b.nettoUren)}</span>
+                  ${x.gepland ? '<span class="block text-[10px] text-slate-500">gepland</span>' : ''}
+                </span>
+              </button>
+            </li>`;
+            }).join('')}
+          </ul>
+          <button type="button" id="rooster-alles-btn" class="w-full py-2 rounded-2xl bg-slate950/60 border border-slate-800 text-xs font-semibold text-sky-300 touch-manipulation">Hele rooster bekijken</button>
+        </section>`;
+    }
+
     // Aftelling elke halve minuut bijwerken zonder het scherm opnieuw te tekenen
     setInterval(() => {
       document.querySelectorAll('[data-aftel]').forEach((el) => {
@@ -4133,6 +4181,8 @@
     }
 
     function attachOverzichtEvents() {
+      on('.rooster-rij', 'click', (e) => { const id = e.currentTarget.dataset.roosterDienst; gotoTab('uren'); bewerkDienst(id); });
+      on('#rooster-alles-btn', 'click', () => gotoTab('uren'));
       on('.settings-tab-btn', 'click', (e) => { settingsSection = e.currentTarget.dataset.settings; render(); });
       on('.thema-btn', 'click', (e) => {
         state.settings.thema = e.currentTarget.dataset.thema;
