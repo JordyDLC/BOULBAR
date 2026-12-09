@@ -2756,6 +2756,7 @@
         const isVandaag = iso === todayISO();
         const voorbij = iso < todayISO();
         const opDag = state.shifts.filter((x) => x.datum === iso).sort((a, b) => a.startTijd.localeCompare(b.startTijd));
+        const feest = holidayName(iso) || (iso.slice(5) === '12-31' ? 'Oudejaarsdag (na 16:00)' : '');
         const kaarten = opDag.map((x) => {
           const b = calculateShiftBreakdown(x);
           const isDienst = x.soort === 'dienst';
@@ -2784,8 +2785,8 @@
         }).join('');
         html += `
           <li class="relative pl-7 pb-5" data-dag="${iso}">
-            <span class="absolute left-[3px] top-1 w-3.5 h-3.5 rounded-full border-2 ${isVandaag ? 'bg-sky-400 border-sky-300 shadow-[0_0_10px_rgba(56,189,248,0.8)]' : 'bg-slate-900 border-slate-600'}"></span>
-            <p class="text-sm font-bold ${isVandaag ? 'text-sky-300' : voorbij ? 'text-slate-400' : 'text-white'} first-letter:uppercase mb-2">${isVandaag ? 'Vandaag · ' : ''}${dagNaam.format(parseDateLocal(iso))}</p>
+            <span class="absolute left-[3px] top-1 w-3.5 h-3.5 rounded-full border-2 ${isVandaag ? 'bg-sky-400 border-sky-300 shadow-[0_0_10px_rgba(56,189,248,0.8)]' : feest ? 'bg-slate-900 border-amber-400' : 'bg-slate-900 border-slate-600'}"></span>
+            <p class="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-bold ${isVandaag ? 'text-sky-300' : voorbij ? 'text-slate-400' : 'text-white'} mb-2"><span class="first-letter:uppercase">${isVandaag ? 'Vandaag · ' : ''}${dagNaam.format(parseDateLocal(iso))}</span>${feest ? `<span class="rooster-feestdag inline-flex items-center gap-1 rounded-full bg-amber-400/15 border border-amber-400/40 px-2 py-0.5 text-[11px] font-semibold text-amber-300"><span aria-hidden="true">🎉</span><span>${feest}</span></span>` : ''}</p>
             <div class="space-y-2">
               ${kaarten || `<p data-vrij="${iso}" class="rooster-vrij rounded-2xl border border-dashed border-slate-800 px-3.5 py-2.5 text-sm text-slate-500">Vrij</p>`}
             </div>
@@ -2815,7 +2816,7 @@
         cellen.push(`
           <button type="button" data-rkdag="${iso}" class="rk-dag kal-dag relative rounded-2xl border flex flex-col items-center pt-1.5 pb-1 gap-1 touch-manipulation ${
             gekozen ? 'bg-sky-400/20 border-sky-400/70' : vandaag ? 'bg-slate900 border-sky-400/40' : 'bg-slate900 border-slate-800'}">
-            ${holidayName(iso) ? '<span class="absolute top-1 right-1.5 w-1.5 h-1.5 rounded-full bg-amber-400"></span>' : ''}
+            ${holidayName(iso) || iso.slice(5) === '12-31' ? '<span class="absolute top-1 right-1.5 w-1.5 h-1.5 rounded-full bg-amber-400"></span>' : ''}
             <span class="text-[13px] font-bold leading-none ${vandaag ? 'text-sky-300' : 'text-white'}">${d}</span>
             <span class="flex gap-[3px] h-[7px]">${lijst.slice(0, 3).map((x) => `<span class="kal-stip ${isVerlof(x) ? 'verlof' : ''}" ${x.locatie && !isVerlof(x) ? `style="${lokStijl(x.locatie)}"` : ''}></span>`).join('')}</span>
             <span class="text-[10px] leading-none text-slate-300 min-h-[10px]">${uren ? formatNum(Math.round(uren * 10) / 10) + 'u' : '&nbsp;'}</span>
