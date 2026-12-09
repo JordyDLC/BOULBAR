@@ -1,8 +1,8 @@
 /* Service worker: maakt de web-app offline bruikbaar.
    Bij elke nieuwe versie verandert VERSIE, waardoor de nieuwe bestanden worden opgehaald. */
-const VERSIE = '5892efe7a992';
+const VERSIE = 'a24bee3c7325';
 const CACHE = `uren-toeslagen-${VERSIE}`;
-const BESTANDEN = ["./", "app.css", "fonts.css", "fonts/inter-latin-400-normal.woff2", "fonts/inter-latin-500-normal.woff2", "fonts/inter-latin-600-normal.woff2", "fonts/inter-latin-700-normal.woff2", "fonts/inter-latin-800-normal.woff2", "icons/apple-touch-icon.png", "icons/icon-192.png", "icons/icon-512.png", "icons/icon-maskable-512.png", "index.html", "jspdf/jspdf.umd.min.js", "manifest.webmanifest", "pdfjs/pdf.min.js", "pdfjs/pdf.worker.min.js"];
+const BESTANDEN = ["./", "app.css", "fonts.css", "fonts/inter-latin-400-normal.woff2", "fonts/inter-latin-500-normal.woff2", "fonts/inter-latin-600-normal.woff2", "fonts/inter-latin-700-normal.woff2", "fonts/inter-latin-800-normal.woff2", "icons/apple-touch-icon.png", "icons/icon-192.png", "icons/icon-512.png", "icons/icon-maskable-512.png", "index.html", "jspdf/jspdf.umd.min.js", "manifest.webmanifest", "pdfjs/pdf.min.js", "pdfjs/pdf.worker.min.js", "privacy.html"];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(CACHE).then((c) => c.addAll(BESTANDEN.map((u) => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));
