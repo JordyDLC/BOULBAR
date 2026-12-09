@@ -1,6 +1,6 @@
 /* Service worker: maakt de web-app offline bruikbaar.
    Bij elke nieuwe versie verandert VERSIE, waardoor de nieuwe bestanden worden opgehaald. */
-const VERSIE = '9deddc954398';
+const VERSIE = 'bc7030159145';
 const CACHE = `uren-toeslagen-${VERSIE}`;
 const BESTANDEN = ["./", "app.css", "fonts.css", "fonts/inter-latin-400-normal.woff2", "fonts/inter-latin-500-normal.woff2", "fonts/inter-latin-600-normal.woff2", "fonts/inter-latin-700-normal.woff2", "fonts/inter-latin-800-normal.woff2", "icons/apple-touch-icon.png", "icons/icon-192.png", "icons/icon-512.png", "icons/icon-maskable-512.png", "index.html", "jspdf/jspdf.umd.min.js", "manifest.webmanifest", "pdfjs/pdf.min.js", "pdfjs/pdf.worker.min.js", "privacy.html"];
 
@@ -40,4 +40,22 @@ self.addEventListener('fetch', (event) => {
       return fetch(req).catch(() => (req.mode === 'navigate' ? caches.match('index.html') : Response.error()));
     })
   );
+});
+
+// Pushmelding van de BOULBAR-server (rooster gewijzigd), ook als de app dicht is
+self.addEventListener('push', (event) => {
+  let d = {};
+  try { d = event.data ? event.data.json() : {}; } catch (e) { d = { tekst: event.data ? event.data.text() : '' }; }
+  event.waitUntil(self.registration.showNotification(d.titel || 'BOULBAR', {
+    body: d.tekst || '', icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', tag: d.tag || 'rooster', renotify: true
+  }));
+});
+
+// Tik op een melding: de app openen (of naar voren halen)
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  event.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((lijst) => {
+    for (const c of lijst) if ('focus' in c) return c.focus();
+    return self.clients.openWindow('./');
+  }));
 });

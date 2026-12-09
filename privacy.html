@@ -17,10 +17,10 @@
 <body>
 <main>
   <h1>Privacyverklaring</h1>
-  <p class="meta">App: BOULBAR (uren &amp; toeslagen beveiliging) · © 2026 A. Boulbarsse en J. de le Cluse · Laatst bijgewerkt: 9 december 2026</p>
+  <p class="meta">App: BOULBAR (uren &amp; toeslagen beveiliging) · © 2026 A. Boulbarsse en J. de le Cluse · Laatst bijgewerkt: 9 december 2026 (pushmeldingen)</p>
 
   <h2>Kort gezegd</h2>
-  <p>De app verzamelt, verstuurt en deelt geen persoonsgegevens. Alles wat je invoert blijft op je eigen telefoon.</p>
+  <p>De app verzamelt, verstuurt en deelt geen persoonsgegevens. Alles wat je invoert blijft op je eigen telefoon. Alleen als je in de iPhone-web-app zelf kiest voor roostermeldingen terwijl de app dicht is, bewaart de BOULBAR-server je rooster-link (zie hieronder).</p>
 
   <h2>Welke gegevens worden opgeslagen?</h2>
   <p>De diensten (datum, tijden, pauze, notities) en instellingen (zoals uurloon, contracturen en toeslagpercentages) die je zelf invoert.
@@ -40,6 +40,17 @@
   <h2>Meldingen, agenda en app-slot</h2>
   <p>Als je herinneringen aanzet, plant de app meldingen op je eigen toestel in. Zet je een dienst in je agenda, dan opent de app je agenda-app met de gegevens van die dienst; je slaat hem daar zelf op.
      Het app-slot gebruikt de vingerafdruk, gezichtsherkenning of pincode van je telefoon via Android zelf. De app krijgt nooit je vingerafdruk of pincode te zien.</p>
+
+  <h2>Roostermeldingen als de app dicht is (alleen iPhone-web-app, alleen als je het aanzet)</h2>
+  <p>Een web-app op de iPhone kan niets doen als hij dicht is. Zet je bij <em>Instellingen → Meldingen</em> de optie <em>Ook als de app dicht is</em> aan, dan doet de BOULBAR-server (een Cloudflare Worker van de ontwikkelaars) die controle voor je. De server bewaart dan:</p>
+  <ul>
+    <li>je rooster-link;</li>
+    <li>de diensten uit je rooster (begin, eind en locatie), om wijzigingen te herkennen;</li>
+    <li>het adres van de pushdienst van je telefoon (Apple of Google) waarmee een melding wordt bezorgd, en de gekozen taal.</li>
+  </ul>
+  <p>Elk kwartier haalt de server je rooster op en stuurt een melding als er een dienst bijkomt, verandert of vervalt. De melding is versleuteld; alleen je telefoon kan hem lezen. De gegevens worden niet gedeeld, niet verkocht en nergens anders voor gebruikt.
+     Zet je de optie uit, ontkoppel je je rooster of kies je <em>Alles wissen</em>, dan worden ze direct van de server verwijderd. Is je telefoon niet meer bereikbaar (bijv. app verwijderd), dan verwijdert de server ze bij de volgende controle.
+     In de Android-app is dit niet nodig: daar controleert de app zelf op je telefoon.</p>
 
   <h2>Rooster importeren</h2>
   <p>Als je een rooster-PDF importeert, leest de app dat bestand alleen op je eigen toestel. Alleen datums, tijden en werkplek worden overgenomen; je naam, adres en personeelsnummer niet. Het bestand wordt nergens heen gestuurd.</p>
