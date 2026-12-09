@@ -2601,7 +2601,7 @@
         <section class="space-y-3" id="settings-lijst">
           <h1 class="text-lg font-extrabold text-white px-1">Instellingen</h1>
           <div class="rounded-3xl bg-slate900 border border-slate-800 overflow-hidden divide-y divide-slate-800/80">
-            ${INSTELLINGEN().map(([key, label, ic, uitleg]) => `
+            ${INSTELLINGEN().sort((x, y) => x[1].localeCompare(y[1], 'nl')).map(([key, label, ic, uitleg]) => `
             <button type="button" data-settings="${key}" class="settings-tab-btn w-full flex items-center gap-3 px-4 py-3.5 text-left touch-manipulation hover:bg-slate-800/40">
               <span class="w-9 h-9 shrink-0 rounded-xl bg-sky-400/15 text-sky-300 flex items-center justify-center">${icoon(ic, 'w-5 h-5')}</span>
               <span class="min-w-0 flex-1">
