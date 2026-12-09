@@ -2902,7 +2902,8 @@
     const INSTELLINGEN = () => [
       ['tarieven', 'Loon & Toeslagen', 'geld', 'Uurloon, contract, toeslagen en loonstroken'],
       ['rooster', 'Rooster', 'kalender', 'Rooster-link en rooster importeren'],
-      ['algemeen', 'Algemeen', 'schuif', 'Periodes, pauze, bevestigen en meer'],
+      ['algemeen', 'Algemeen', 'schuif', 'Periodes, pilotregels, pauze, netto-schatting'],
+      ['saldo', 'Vakantie & Saldo', 'vakantie', 'Vakantie-uren, plus-/minuren en doorbetalen'],
       ['herinnering', NATIVE ? 'Meldingen & Slot' : 'Meldingen', 'bel', NATIVE ? 'Herinneringen en app-slot' : 'Herinneringen'],
       ['sjablonen', 'Snelknoppen', 'bliksem', 'Vaste diensten met één tik invullen'],
       ['weergave', 'Weergave', 'oog', 'Thema, accentkleur, tekstgrootte, locaties'],
@@ -2931,6 +2932,7 @@
       let body = '';
       if (settingsSection === 'tarieven') body = renderTarievenForm();
       else if (settingsSection === 'algemeen') body = renderAlgemeenForm();
+      else if (settingsSection === 'saldo') body = renderAlgemeenForm('saldo');
       else if (settingsSection === 'herinnering') body = renderHerinneringForm();
       else if (settingsSection === 'weergave') body = renderWeergaveForm();
       else if (settingsSection === 'gegevens') body = renderGegevensForm();
@@ -3116,13 +3118,45 @@
         </form>`;
     }
 
-    function renderAlgemeenForm() {
+    function renderAlgemeenForm(deel = 'algemeen') {
       const s = state.settings;
       const checkbox = (name, checked, titel, uitleg) => `
         <label class="flex items-start gap-3 rounded-2xl bg-slate950/60 border border-slate-800 px-3.5 py-3 cursor-pointer">
           <input type="checkbox" name="${name}" ${checked ? 'checked' : ''} class="mt-0.5 w-5 h-5 accent-sky-500 shrink-0" />
           <span><span class="block text-sm font-medium text-slate-200">${titel}</span><span class="block text-[11px] text-slate-400 mt-0.5">${uitleg}</span></span>
         </label>`;
+      if (deel === 'saldo') {
+        const vak = vakantieOverzicht(new Date().getFullYear());
+        return `
+        <form id="algemeen-form" class="space-y-4">
+          <div class="grid grid-cols-2 gap-2 text-center">
+            <div class="rounded-2xl bg-slate950/60 border border-slate-800 px-2 py-2.5"><p class="text-[11px] text-slate-400">Saldo vakantie-uren</p><p class="text-sm font-bold text-white">${formatHours(vak.saldo)}</p></div>
+            <div class="rounded-2xl bg-slate950/60 border border-slate-800 px-2 py-2.5"><p class="text-[11px] text-slate-400">Lopend saldo plus-/minuren</p><p class="text-sm font-bold ${(lopendSaldo(currentPeriodIndex()) ?? 0) >= 0 ? 'text-emerald-400' : 'text-amber-300'}">${lopendSaldo(currentPeriodIndex()) === null ? '–' : formatSigned(lopendSaldo(currentPeriodIndex()))}</p></div>
+          </div>
+          <div class="space-y-2">
+            <p class="text-xs font-semibold text-slate-300">Vakantie</p>
+            <div class="grid grid-cols-2 gap-3">
+              ${numField('Vakantie-uren per jaar (fulltime)', 'vakantieUrenPerJaar', s.vakantieUrenPerJaar, '0.1')}
+              ${numField('Extra uren dienstjaren', 'vakantieExtraUren', s.vakantieExtraUren, '0.1')}
+            </div>
+            <p class="text-[11px] text-slate-500">CAO: fulltime 172,8 uur (24 dagen) per jaar, ±13,3 uur per periode. Parttime bouw je naar verhouding op over je betaalde uren; dat rekent de app zelf uit. Extra dagen bij een lang dienstverband (vanaf 5 jaar) vul je in als uren (1 dag = 7,2 u). Je startsaldo vul je in bij het tabblad Jaar.</p>
+          </div>
+          <div class="pt-1 border-t border-slate-800 grid grid-cols-2 gap-3">
+            <p class="col-span-2 text-xs font-semibold text-slate-300 mt-3">Lopend saldo plus-/minuren</p>
+            <div>
+              <label class="${LABEL}" for="set-saldoVanaf">Tellen vanaf</label>
+              <input id="set-saldoVanaf" type="date" name="saldoVanaf" value="${s.saldoVanaf}" required class="${INPUT} px-3" />
+            </div>
+            <div>
+              <label class="${LABEL}" for="set-saldoStartUren">Startsaldo (u, ± )</label>
+              <input id="set-saldoStartUren" type="number" step="0.25" name="saldoStartUren" value="${s.saldoStartUren}" class="${INPUT} px-3" />
+            </div>
+            <p class="col-span-2 text-[11px] text-slate-500">Bij het importeren van je loonstrook wordt dit automatisch ingesteld met het saldo minuren.</p>
+          </div>
+          ${checkbox('minurenDoorbetalen', s.minurenDoorbetalen, 'Minuren doorbetalen', 'Werk je in een periode minder dan je contracturen, dan worden de ontbrekende uren aan het eind van de periode tegen basisuurloon meegeteld.')}
+          <button type="submit" class="${BTN_PRIMARY}">Opslaan</button>
+        </form>`;
+      }
       return `
         <form id="algemeen-form" class="space-y-4">
           <div class="space-y-2">
@@ -3157,18 +3191,6 @@
           </div>` : ''}
           ${checkbox('wachtdag', s.wachtdag, 'Wachtdag bij ziekte', 'De eerste dag van een ziekmelding wordt niet betaald (staat op je loonstrook als "wachtdaguren"). De dagen daarna volgens het percentage bij Loon & Toeslagen.')}
           ${checkbox('autoBevestigen', s.autoBevestigen, 'Geplande diensten automatisch bevestigen', 'Zodra de eindtijd van een geplande dienst voorbij is, telt hij vanzelf mee als gewerkt. Wijkt een dienst af? Pas hem dan achteraf aan. Uit: je bevestigt zelf.')}
-          ${checkbox('minurenDoorbetalen', s.minurenDoorbetalen, 'Minuren doorbetalen', 'Werk je in een periode minder dan je contracturen, dan worden de ontbrekende uren aan het eind van de periode tegen basisuurloon meegeteld.')}
-          <div class="pt-1 border-t border-slate-800 grid grid-cols-2 gap-3">
-            <p class="col-span-2 text-xs font-semibold text-slate-300 mt-3">Lopend saldo plus-/minuren</p>
-            <div>
-              <label class="${LABEL}" for="set-saldoVanaf">Tellen vanaf</label>
-              <input id="set-saldoVanaf" type="date" name="saldoVanaf" value="${s.saldoVanaf}" required class="${INPUT} px-3" />
-            </div>
-            <div>
-              <label class="${LABEL}" for="set-saldoStartUren">Startsaldo (u, ± )</label>
-              <input id="set-saldoStartUren" type="number" step="0.25" name="saldoStartUren" value="${s.saldoStartUren}" class="${INPUT} px-3" />
-            </div>
-          </div>
           <div class="pt-1 border-t border-slate-800 space-y-2">
             <p class="text-xs font-semibold text-slate-300 mt-3">Netto-schatting</p>
             ${numField('Inhoudingen pensioen e.d. (% van bruto)', 'inhoudingenPct', s.inhoudingenPct, '0.01')}
@@ -3179,14 +3201,6 @@
             ${numField('Standaardpauze per dienst (min)', 'standaardPauze', s.standaardPauze, '5')}
             <p class="text-[11px] text-slate-500">0 = er wordt standaard geen pauze van je uren afgetrokken. Wordt ingevuld bij een nieuwe dienst en bij het importeren van je rooster; per dienst kun je het altijd aanpassen.</p>
             ${state.shifts.some((x) => x.pauzeMinuten > 0) ? `<button type="button" id="pauze-reset-btn" class="w-full py-2.5 px-3 rounded-2xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-100 text-xs font-semibold transition touch-manipulation min-h-[42px]">Pauze op 0 zetten bij alle bestaande diensten (${state.shifts.filter((x) => x.pauzeMinuten > 0).length})</button>` : ''}
-          </div>
-          <div class="pt-1 border-t border-slate-800">
-            <p class="text-xs font-semibold text-slate-300 mt-3 mb-2.5">Vakantie</p>
-            <div class="grid grid-cols-2 gap-3">
-              ${numField('Vakantie-uren per jaar (fulltime)', 'vakantieUrenPerJaar', s.vakantieUrenPerJaar, '0.1')}
-              ${numField('Extra uren dienstjaren', 'vakantieExtraUren', s.vakantieExtraUren, '0.1')}
-            </div>
-            <p class="text-[11px] text-slate-500 mt-1">CAO: fulltime 172,8 uur (24 dagen) per jaar, ±13,3 uur per periode. Parttime bouw je naar verhouding op over je betaalde uren; dat rekent de app zelf uit. Extra dagen bij een lang dienstverband (vanaf 5 jaar) vul je in als uren (1 dag = 7,2 u). Je startsaldo vul je in bij het tabblad Jaar.</p>
           </div>
           <button type="submit" class="${BTN_PRIMARY}">Opslaan</button>
         </form>`;
@@ -4655,7 +4669,7 @@
             `${b('Meeruren:')} uren boven je contracturen (${r.contractUren} u) tot ${r.overwerkGrens} u per periode, tegen basisuurloon.`,
             `${b(`Overwerk (${t.overwerk}%):`)} over uren boven ${r.overwerkGrens} u per periode komt een toeslag.`,
             `${b('Minuren:')} werk je minder dan je contracturen, dan worden die uren in die periode doorbetaald. Je werkgever kan vragen ze later in te halen (max. 24 per periode).`,
-            `${b('Lopend saldo:')} telt je plus- en minuren op vanaf de datum bij Instellingen → Algemeen. Periodes waarin je niets hebt ingevuld, tellen niet mee.`
+            `${b('Lopend saldo:')} telt je plus- en minuren op vanaf de datum bij Instellingen → Vakantie &amp; Saldo. Periodes waarin je niets hebt ingevuld, tellen niet mee.`
           ])}
           ${art('text-indigo-300', 'Verschuivingstoeslag', 'art. 43', [
             `Voor een dienst buiten je gepubliceerde rooster: ${b(`${t.verschuiving5}%`)} als hij 28 t/m 8 dagen vooraf bekend was, ${b(`${t.verschuiving10}%`)} bij 7 t/m 2 dagen, ${b(`${t.verschuiving20}%`)} bij 1 dag of dezelfde dag.`,
@@ -4933,22 +4947,21 @@
         af.addEventListener('submit', (e) => {
           e.preventDefault();
           const fd = new FormData(af);
+          const heeft = (n) => !!af.elements.namedItem(n);   // Algemeen en Vakantie & Saldo delen dit formulier
           const ps = String(fd.get('periodeStart') || '');
           const sv = String(fd.get('saldoVanaf') || '');
           const s = state.settings;
-          if (isValidISODate(ps)) s.periodeStart = ps;
-          s.periodeModus = fd.get('periodeModus') === 'eigen' ? 'eigen' : 'branche';
-          if (isValidISODate(sv)) s.saldoVanaf = sv;
-          s.saldoStartUren = Number(fd.get('saldoStartUren')) || 0;
-          s.vakantieUrenPerJaar = Math.max(0, Number(fd.get('vakantieUrenPerJaar')) || 0);
-          s.vakantieExtraUren = Math.max(0, Number(fd.get('vakantieExtraUren')) || 0);
-          s.standaardPauze = Math.max(0, Number(fd.get('standaardPauze')) || 0);
-          s.inhoudingenPct = Math.min(30, Math.max(0, Number(fd.get('inhoudingenPct')) || 0));
-          s.verlofMetToeslagen = fd.get('verlofMetToeslagen') === 'on';
-          s.minurenDoorbetalen = fd.get('minurenDoorbetalen') === 'on';
-          s.pilotRegels = fd.get('pilotRegels') === 'on';
-          s.autoBevestigen = fd.get('autoBevestigen') === 'on';
-          s.wachtdag = fd.get('wachtdag') === 'on';
+          if (heeft('periodeModus')) {
+            if (isValidISODate(ps)) s.periodeStart = ps;
+            s.periodeModus = fd.get('periodeModus') === 'eigen' ? 'eigen' : 'branche';
+          }
+          if (heeft('saldoVanaf') && isValidISODate(sv)) s.saldoVanaf = sv;
+          if (heeft('saldoStartUren')) s.saldoStartUren = Number(fd.get('saldoStartUren')) || 0;
+          if (heeft('vakantieUrenPerJaar')) s.vakantieUrenPerJaar = Math.max(0, Number(fd.get('vakantieUrenPerJaar')) || 0);
+          if (heeft('vakantieExtraUren')) s.vakantieExtraUren = Math.max(0, Number(fd.get('vakantieExtraUren')) || 0);
+          if (heeft('standaardPauze')) s.standaardPauze = Math.max(0, Number(fd.get('standaardPauze')) || 0);
+          if (heeft('inhoudingenPct')) s.inhoudingenPct = Math.min(30, Math.max(0, Number(fd.get('inhoudingenPct')) || 0));
+          ['verlofMetToeslagen', 'minurenDoorbetalen', 'pilotRegels', 'autoBevestigen', 'wachtdag'].forEach((n) => { if (heeft(n)) s[n] = fd.get(n) === 'on'; });
           if (fd.get('tienProcent')) s.tienProcent = fd.get('tienProcent') === 'contract' ? 'contract' : 'buiten';
           viewPeriod = currentPeriodIndex();
           saveState(); render(); showToast('Instellingen opgeslagen.', 'success');
