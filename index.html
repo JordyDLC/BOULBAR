@@ -1684,7 +1684,7 @@
 
       // Specificatie
       const regels = specificatieRegels(sum).filter((x) => Math.abs(x[2]) >= 0.005).map(([t, sub, bedrag]) => [t, sub, eur(bedrag)]);
-      regels.push([`Vakantiegeld opbouw (${sum.tarief.vakantiegeldPct}%)`, 'niet in totaal | wordt uiterlijk in juni betaald', eur(sum.vakantiegeld)]);
+      regels.push([`Vakantiegeld opbouw (${sum.tarief.vakantiegeldPct}%)`, 'Niet in totaal | wordt uiterlijk in juni betaald', eur(sum.vakantiegeld)]);
       if (sum.reiskostenBedrag > 0) regels.push(['Reiskosten', `${sum.tarief.retourKm} km x ${eur(sum.tarief.reiskostenPerKm)}`, eur(sum.reiskostenBedrag)]);
       y += 4;
       nieuweBladzijdeAlsNodig(20);
@@ -2032,13 +2032,13 @@
             </svg>
             <div class="absolute inset-0 flex flex-col items-center justify-center text-center">
               <span id="ring-pct" class="text-[1.7rem] font-extrabold text-white leading-none" ${telOp(pct * 100, 'pct', 'ring')}>${Math.round(pct * 100)}%</span>
-              <span class="text-[11px] text-slate-400 mt-1">van ${formatNum(sum.contract)} u</span>
+              <span class="text-[11px] text-slate-400 mt-1">Van ${formatNum(sum.contract)} u</span>
             </div>
           </div>
           <div class="min-w-0 flex-1">
             <p class="text-xs text-slate-400 font-medium">${nietGewerkt > 0 ? 'Uren (incl. verlof)' : 'Netto gewerkt'}</p>
             <p class="text-[1.7rem] font-extrabold text-white leading-tight mt-0.5" ${telOp(sum.urenTotaal, 'uren', 'ov-uren')}>${formatHours(sum.urenTotaal)}</p>
-            ${nietGewerkt > 0 ? `<p class="text-[11px] text-rose-300 mt-1 leading-snug">${splitParts}</p>` : ''}
+            ${nietGewerkt > 0 ? `<p class="text-[11px] text-rose-300 mt-1 leading-snug">${splitParts.charAt(0).toUpperCase() + splitParts.slice(1)}</p>` : ''}
             <p class="text-xs mt-1.5 font-medium ${saldoKleur}">${formatSigned(sum.saldo)} t.o.v. ${formatNum(sum.contract)} u contract</p>
             ${lopend !== null ? `<p class="text-[11px] mt-1 ${lopend >= 0 ? 'text-emerald-300/80' : 'text-amber-200/80'}">Lopend saldo: ${formatSigned(lopend)}</p>` : ''}
             ${!sum.afgelopen && sum.saldo < 0 ? `<p class="text-[11px] text-slate-400 mt-1">Nog ${formatHours(-sum.saldo)} tot je contract</p>` : ''}
@@ -2086,7 +2086,7 @@
             <div class="rounded-2xl bg-slate950/60 border border-slate-800 px-2 py-2.5">
               <p class="text-[11px] text-slate-400">Onder contract</p>
               <p class="text-sm font-bold ${sum.minuren > 0 ? 'text-amber-300' : 'text-white'} mt-0.5">${formatHours(sum.minuren)}</p>
-              <p class="text-[10px] text-slate-500">${state.settings.minurenDoorbetalen ? (sum.afgelopen ? 'doorbetaald' : 'na afloop betaald') : 'niet betaald'}</p>
+              <p class="text-[10px] text-slate-500">${state.settings.minurenDoorbetalen ? (sum.afgelopen ? 'Doorbetaald' : 'Na afloop betaald') : 'Niet betaald'}</p>
             </div>
           </div>
           <p class="text-[11px] text-slate-500">Contract deze periode: ${formatNum(sum.contract)} u · gewerkt boven contract: ${formatHours(sum.meeruren)}. ${state.settings.tienProcent === 'contract' ? `${t.pilotFmt}% over elk uur boven contract.` : `${t.pilotFmt}% over extra diensten en verlengde of verschoven uren buiten je rooster.`} Op een roostervrije dag altijd ${t.pilotRoostervrij}%; die uren krijgen geen ${t.pilotFmt}% erbij.</p>` : `
@@ -2094,7 +2094,7 @@
             <div class="rounded-2xl bg-slate950/60 border border-slate-800 px-2 py-2.5">
               <p class="text-[11px] text-slate-400">Meeruren</p>
               <p class="text-sm font-bold text-white mt-0.5">${formatHours(sum.meeruren)}</p>
-              <p class="text-[10px] text-slate-500">tot ${formatNum(sum.overwerkGrens)} u</p>
+              <p class="text-[10px] text-slate-500">Tot ${formatNum(sum.overwerkGrens)} u</p>
             </div>
             <div class="rounded-2xl bg-slate950/60 border border-slate-800 px-2 py-2.5">
               <p class="text-[11px] text-slate-400">Overuren</p>
@@ -2104,7 +2104,7 @@
             <div class="rounded-2xl bg-slate950/60 border border-slate-800 px-2 py-2.5">
               <p class="text-[11px] text-slate-400">Minuren</p>
               <p class="text-sm font-bold ${sum.minuren > 0 ? 'text-amber-300' : 'text-white'} mt-0.5">${formatHours(sum.minuren)}</p>
-              <p class="text-[10px] text-slate-500">${state.settings.minurenDoorbetalen ? (sum.afgelopen ? 'doorbetaald' : 'na afloop betaald') : 'niet betaald'}</p>
+              <p class="text-[10px] text-slate-500">${state.settings.minurenDoorbetalen ? (sum.afgelopen ? 'Doorbetaald' : 'Na afloop betaald') : 'Niet betaald'}</p>
             </div>
           </div>`}
         </section>
@@ -2133,12 +2133,12 @@
         <section class="${CARD} space-y-3">
           <div class="flex items-center justify-between">
             <h2 class="text-sm font-bold text-white">Per week</h2>
-            <span class="text-xs text-slate-400">doel ${formatHours(doel)} per week</span>
+            <span class="text-xs text-slate-400">Doel ${formatHours(doel)} per week</span>
           </div>
           <div id="week-grafiek" class="relative h-36 mt-8 mx-1">
             <div class="absolute inset-x-0 bottom-0 border-t border-slate-700"></div>
             <div class="absolute inset-x-0 border-t-2 border-dashed border-sky-400/50 z-10 pointer-events-none" style="bottom:${doelPct.toFixed(1)}%">
-              <span class="absolute right-0 -top-5 text-[10px] font-semibold text-sky-300">doel</span>
+              <span class="absolute right-0 -top-5 text-[10px] font-semibold text-sky-300">Doel</span>
             </div>
             <div class="absolute inset-0 flex items-end justify-around gap-3">
               ${weeks.map((w) => {
@@ -2153,7 +2153,7 @@
             </div>
           </div>
           <div class="flex justify-around gap-3 mx-1 text-[11px] text-slate-400 text-center">
-            ${weeks.map((w) => `<span class="flex-1 max-w-[3.5rem]">wk ${weekNummer(w.nr, sum.start)}</span>`).join('')}
+            ${weeks.map((w) => `<span class="flex-1 max-w-[3.5rem]">Wk ${weekNummer(w.nr, sum.start)}</span>`).join('')}
           </div>
           <div class="space-y-2.5">
             ${weeks.map((w) => {
@@ -2215,7 +2215,7 @@
                 ${bogen}
               </svg>
               <div class="absolute inset-0 flex flex-col items-center justify-center text-center">
-                <span class="text-[10px] text-slate-400">totaal</span>
+                <span class="text-[10px] text-slate-400">Totaal</span>
                 <span class="text-sm font-extrabold text-white leading-tight">${formatEuro(totaal)}</span>
               </div>
             </div>
@@ -2247,7 +2247,7 @@
       const nu = Date.now();
       const begin = shiftStartDate(x).getTime(), eind = shiftEndDate(x).getTime();
       if (nu >= begin) return { bezig: true, tekst: `nog ${duurTekst(eind - nu)}`, pct: Math.min(100, ((nu - begin) / (eind - begin)) * 100) };
-      return { bezig: false, tekst: `begint over ${duurTekst(begin - nu)}`, pct: 0 };
+      return { bezig: false, tekst: `Begint over ${duurTekst(begin - nu)}`, pct: 0 };
     }
     function renderVandaagKaart() {
       const x = volgendeDienst();
@@ -2331,7 +2331,7 @@
             <button type="button" ${licht ? 'id="vandaag-kaart"' : ''} data-rooster-dienst="${escapeHtml(x.id)}" class="rooster-rij w-full flex items-stretch gap-3 rounded-2xl border px-3.5 py-3 text-left touch-manipulation ${
               licht ? 'bg-gradient-to-br from-sky-400/25 to-sky-950/40 border-sky-400/40 shadow-[0_0_24px_-6px_rgba(56,189,248,0.55)]' : 'bg-slate950/60 border-slate-800'} ${klaar ? 'opacity-70' : ''}">
               <span class="w-12 shrink-0 flex flex-col justify-center text-sm font-bold text-white leading-tight tabular-nums">
-                ${isDienst ? `<span>${x.startTijd}</span><span>${x.eindTijd}</span>` : '<span class="text-xs text-slate-300">hele dag</span>'}
+                ${isDienst ? `<span>${x.startTijd}</span><span>${x.eindTijd}</span>` : '<span class="text-xs text-slate-300">Hele dag</span>'}
               </span>
               <span class="w-1 shrink-0 rounded-full" style="background:${kleur}"></span>
               <span class="min-w-0 flex-1">
@@ -2410,7 +2410,7 @@
             <button type="button" id="rooster-terug-btn" class="${NAV_BTN}" aria-label="Terug naar overzicht">${ICON_PREV}</button>
             <div class="min-w-0">
               <h1 class="text-lg font-extrabold text-white leading-tight">Rooster</h1>
-              ${st.roosterLink && st.roosterSyncAt ? `<p class="text-[11px] text-slate-500">bijgewerkt ${new Intl.DateTimeFormat('nl-NL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(st.roosterSyncAt))}</p>` : ''}
+              ${st.roosterLink && st.roosterSyncAt ? `<p class="text-[11px] text-slate-500">Bijgewerkt ${new Intl.DateTimeFormat('nl-NL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(st.roosterSyncAt))}</p>` : ''}
             </div>
           </div>
           <div class="inline-flex rounded-2xl bg-slate900 border border-slate-800 p-1">
@@ -2451,12 +2451,12 @@
       if (!heeftRooster && !uitgelicht) return '';
       const st = state.settings;
       const vanaf = uitgelicht && uitgelicht.datum < todayISO() ? uitgelicht.datum : todayISO();
-      const sync = st.roosterLink && st.roosterSyncAt ? `bijgewerkt ${new Intl.DateTimeFormat('nl-NL', { hour: '2-digit', minute: '2-digit' }).format(new Date(st.roosterSyncAt))}` : '';
+      const sync = st.roosterLink && st.roosterSyncAt ? `Bijgewerkt ${new Intl.DateTimeFormat('nl-NL', { hour: '2-digit', minute: '2-digit' }).format(new Date(st.roosterSyncAt))}` : '';
       return `
         <section id="rooster-kaart" class="${CARD} space-y-3">
           <div class="flex items-center justify-between gap-2">
             <h2 class="text-sm font-bold text-white flex items-center gap-2">${icoon('kalender', 'w-4 h-4 text-sky-300')}Mijn rooster</h2>
-            <span class="text-[11px] text-slate-500">${sync || 'komende dagen'}</span>
+            <span class="text-[11px] text-slate-500">${sync || 'Komende dagen'}</span>
           </div>
           ${roosterTijdlijn(vanaf, addDaysISO(todayISO(), 4))}
           <button type="button" id="rooster-alles-btn" class="w-full py-2 rounded-2xl bg-slate950/60 border border-slate-800 text-xs font-semibold text-sky-300 touch-manipulation">Hele rooster bekijken</button>
@@ -2539,7 +2539,7 @@
               <span class="font-semibold ${kleur} whitespace-nowrap">${formatEuro(bedrag)}</span>
             </div>`).join('')}
             <div class="py-2.5 flex items-center justify-between gap-2">
-              <div class="flex items-center gap-3 min-w-0">${specIcoon('geld', 'text-violet-300')}<div class="min-w-0"><p class="font-medium text-slate-200">Vakantiegeld opbouw (${r.vakantiegeldPct}%)</p><p class="text-xs text-slate-400">niet in totaal · wordt uiterlijk in juni betaald</p></div></div>
+              <div class="flex items-center gap-3 min-w-0">${specIcoon('geld', 'text-violet-300')}<div class="min-w-0"><p class="font-medium text-slate-200">Vakantiegeld opbouw (${r.vakantiegeldPct}%)</p><p class="text-xs text-slate-400">Niet in totaal · wordt uiterlijk in juni betaald</p></div></div>
               <span class="font-semibold text-violet-300 whitespace-nowrap">${formatEuro(sum.vakantiegeld)}</span>
             </div>
             <div class="py-2.5 flex items-center justify-between gap-2">
@@ -2671,7 +2671,7 @@
                   <span class="block text-xs font-semibold text-white">${escapeHtml(periodInfo(idx).nr ? periodName(idx) : formatPeriodRange(start))}</span>
                   <span class="block text-[10px] text-slate-500">${escapeHtml(formatPeriodRange(start))}${imp[start] ? ` · geïmporteerd ${escapeHtml(formatShortDate(imp[start]))}` : ''}</span>
                 </span>
-                ${ls.netto != null ? `<span class="shrink-0 text-right"><span class="block text-xs font-bold text-white">${formatEuro(ls.netto)}</span><span class="block text-[10px] text-slate-500">netto</span></span>` : ''}
+                ${ls.netto != null ? `<span class="shrink-0 text-right"><span class="block text-xs font-bold text-white">${formatEuro(ls.netto)}</span><span class="block text-[10px] text-slate-500">Netto</span></span>` : ''}
               </button>
             </li>`;
             }).join('')}
@@ -2868,9 +2868,9 @@
     function renderWeergaveForm() {
       const t = state.settings.thema;
       const opties = [
-        ['auto', 'Automatisch', 'zoals je telefoon', '<path stroke-linecap="round" stroke-linejoin="round" d="M12 3v18M12 3a9 9 0 010 18 9 9 0 010-18z" /><path d="M12 3a9 9 0 000 18z" fill="currentColor" />'],
-        ['donker', 'Donker', 'rustig in het donker', '<path stroke-linecap="round" stroke-linejoin="round" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z" />'],
-        ['licht', 'Licht', 'goed leesbaar buiten', '<path stroke-linecap="round" stroke-linejoin="round" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z" />']
+        ['auto', 'Automatisch', 'Zoals je telefoon', '<path stroke-linecap="round" stroke-linejoin="round" d="M12 3v18M12 3a9 9 0 010 18 9 9 0 010-18z" /><path d="M12 3a9 9 0 000 18z" fill="currentColor" />'],
+        ['donker', 'Donker', 'Rustig in het donker', '<path stroke-linecap="round" stroke-linejoin="round" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z" />'],
+        ['licht', 'Licht', 'Goed leesbaar buiten', '<path stroke-linecap="round" stroke-linejoin="round" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z" />']
       ];
       const locs = bekendeLocaties();
       return `
@@ -3573,14 +3573,14 @@
               <input type="checkbox" data-ls-keuze="${k}" ${loonstrookImport.keuzes[k] ? 'checked' : ''} class="ls-keuze mt-0.5 w-5 h-5 accent-sky-500 shrink-0" />
               <span class="min-w-0"><span class="block text-sm font-semibold text-slate-100">${label}</span>
                 <span class="block text-xs text-sky-200">${nieuw}</span>
-                <span class="block text-[11px] text-slate-500">nu: ${huidig}</span></span>
+                <span class="block text-[11px] text-slate-500">Nu: ${huidig}</span></span>
             </label>`).join('')}
           </div>
           ${tariefKeuze && state.settings.loonIngesteld ? `
           <div class="rounded-2xl bg-slate950/60 border border-slate-800 px-3 py-2.5 space-y-1.5">
             <p class="text-xs font-semibold text-slate-300">Loon en percentages laten gelden</p>
-            <label class="flex items-center gap-2 text-xs text-slate-300"><input type="radio" name="ls-vanaf" value="begin" ${loonstrookImport.vanaf === 'begin' ? 'checked' : ''} class="ls-vanaf w-4 h-4 accent-sky-500" />voor alle periodes</label>
-            ${idx !== null ? `<label class="flex items-center gap-2 text-xs text-slate-300"><input type="radio" name="ls-vanaf" value="periode" ${loonstrookImport.vanaf === 'periode' ? 'checked' : ''} class="ls-vanaf w-4 h-4 accent-sky-500" />vanaf ${periodName(idx)} (${formatShortDate(g.periodeStart)}); eerdere periodes houden hun tarieven</label>` : ''}
+            <label class="flex items-center gap-2 text-xs text-slate-300"><input type="radio" name="ls-vanaf" value="begin" ${loonstrookImport.vanaf === 'begin' ? 'checked' : ''} class="ls-vanaf w-4 h-4 accent-sky-500" />Voor alle periodes</label>
+            ${idx !== null ? `<label class="flex items-center gap-2 text-xs text-slate-300"><input type="radio" name="ls-vanaf" value="periode" ${loonstrookImport.vanaf === 'periode' ? 'checked' : ''} class="ls-vanaf w-4 h-4 accent-sky-500" />Vanaf ${periodName(idx)} (${formatShortDate(g.periodeStart)}); eerdere periodes houden hun tarieven</label>` : ''}
           </div>` : ''}
           <div class="grid grid-cols-2 gap-2">
             <button type="button" id="ls-annuleer" class="${BTN_SECONDARY}">Annuleren</button>
@@ -3751,7 +3751,7 @@
           <div class="grid grid-cols-2 gap-2">
             <label class="flex items-center gap-2 rounded-2xl bg-slate950/60 border border-slate-800 px-3 py-2.5 cursor-pointer">
               <input type="checkbox" id="import-gepland" ${st.gepland ? 'checked' : ''} class="w-5 h-5 accent-sky-500 shrink-0" />
-              <span class="text-xs text-slate-200 leading-tight">Als gepland toevoegen<span class="block text-[10px] text-slate-400">bevestigen na je dienst</span></span>
+              <span class="text-xs text-slate-200 leading-tight">Als gepland toevoegen<span class="block text-[10px] text-slate-400">Bevestigen na je dienst</span></span>
             </label>
             <label class="flex items-center gap-2 rounded-2xl bg-slate950/60 border border-slate-800 px-3 py-2">
               <span class="text-xs text-slate-200 leading-tight flex-1">Pauze bij diensten &gt; 5,5 u</span>
@@ -3765,9 +3765,9 @@
                 <input type="checkbox" data-imp="${i}" data-field="gekozen" ${r.gekozen ? 'checked' : ''} ${r.compleet ? '' : 'disabled'} class="imp-input w-5 h-5 accent-sky-500 shrink-0" />
                 <span class="text-sm font-bold text-white">${formatDutchDate(r.datum)}</span>
                 ${holidayName(r.datum) ? `<span class="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-amber-500/15 text-amber-300">${escapeHtml(holidayName(r.datum))}</span>` : ''}
-                ${r.bestaat ? '<span class="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-slate-800 text-slate-300">staat er al</span>' : ''}
-                ${r.samengevoegd ? '<span class="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-indigo-500/15 text-indigo-300">samengevoegd</span>' : ''}
-                ${!r.compleet ? '<span class="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-rose-500/15 text-rose-300">tijden ontbreken</span>' : ''}
+                ${r.bestaat ? '<span class="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-slate-800 text-slate-300">Staat er al</span>' : ''}
+                ${r.samengevoegd ? '<span class="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-indigo-500/15 text-indigo-300">Samengevoegd</span>' : ''}
+                ${!r.compleet ? '<span class="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-rose-500/15 text-rose-300">Tijden ontbreken</span>' : ''}
               </div>
               <div class="grid grid-cols-[1fr_1fr_3.6rem] gap-1.5">
                 <input type="time" data-imp="${i}" data-field="startTijd" value="${r.startTijd}" class="imp-input ${cell}" aria-label="Start" />
@@ -4147,7 +4147,7 @@
             <div class="rounded-2xl bg-slate950/60 border border-slate-800 px-3 py-2"><p class="text-slate-400">Gepland</p><p class="font-bold text-violet-200/80">−${formatHours(vak.gepland)}</p></div>
           </div>
           <div class="rounded-2xl bg-violet-950/30 border border-violet-500/20 px-3 py-2.5 flex items-center justify-between gap-2">
-            <span class="text-xs text-violet-200">Verwacht eind ${year}<span class="block text-[10px] text-violet-200/60">als je je contracturen blijft werken, na geplande vakantie</span></span>
+            <span class="text-xs text-violet-200">Verwacht eind ${year}<span class="block text-[10px] text-violet-200/60">Als je je contracturen blijft werken, na geplande vakantie</span></span>
             <span class="text-sm font-bold text-white whitespace-nowrap">${formatHours(vak.verwachtEind)}</span>
           </div>
           <form id="vakantie-meegenomen-form" class="flex items-end gap-2">
@@ -4178,7 +4178,7 @@
             }).join('')}
           </div>
           <div class="flex gap-1 text-[9px] text-slate-500 text-center">${sums.map((s, n) => `<span class="flex-1">${s.info.nr || n + 1}</span>`).join('')}</div>
-          <div class="flex gap-3 text-[11px] text-slate-400"><span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-sky-500/70"></span>loon</span><span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-emerald-400/80"></span>toeslagen</span></div>
+          <div class="flex gap-3 text-[11px] text-slate-400"><span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-sky-500/70"></span>Loon</span><span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-emerald-400/80"></span>Toeslagen</span></div>
         </section>
 
         <section class="${CARD} space-y-2">
@@ -4191,7 +4191,7 @@
               <button type="button" data-goto-period="${s.index}" class="goto-period-btn w-full text-left py-2.5 flex items-center justify-between gap-2 touch-manipulation">
                 <div class="min-w-0">
                   <p class="text-sm font-semibold ${s.index === cur ? 'text-sky-300' : 'text-slate-200'}">Periode ${s.info.nr || n + 1} <span class="text-xs font-normal text-slate-400">· ${formatShortDate(s.start)} – ${formatShortDate(s.end)}</span></p>
-                  <p class="text-[11px] text-slate-400">${s.leeg ? 'geen diensten' : `${formatHours(s.urenTotaal)} · <span class="${s.saldo >= 0 ? 'text-emerald-400' : 'text-amber-300'}">${formatSigned(s.saldo)}</span>${s.overuren > 0 ? ` · ${formatHours(s.overuren)} over` : ''} · <span class="text-violet-300">+${formatNum(s.vakantieOpbouw)} u vak.</span>`}${ls && Number.isFinite(ls.netto) ? ` · netto ${formatEuro(ls.netto)}` : ''}${verschil !== null ? ` · loonstrook ${Math.abs(verschil) < 0.01 ? '<span class="text-emerald-400">klopt</span>' : `<span class="${verschil < 0 ? 'text-rose-300' : 'text-sky-300'}">${verschil > 0 ? '+' : '−'}${formatEuro(Math.abs(verschil))}</span>`}` : ''}</p>
+                  <p class="text-[11px] text-slate-400">${s.leeg ? 'Geen diensten' : `${formatHours(s.urenTotaal)} · <span class="${s.saldo >= 0 ? 'text-emerald-400' : 'text-amber-300'}">${formatSigned(s.saldo)}</span>${s.overuren > 0 ? ` · ${formatHours(s.overuren)} over` : ''} · <span class="text-violet-300">+${formatNum(s.vakantieOpbouw)} u vak.</span>`}${ls && Number.isFinite(ls.netto) ? ` · netto ${formatEuro(ls.netto)}` : ''}${verschil !== null ? ` · loonstrook ${Math.abs(verschil) < 0.01 ? '<span class="text-emerald-400">klopt</span>' : `<span class="${verschil < 0 ? 'text-rose-300' : 'text-sky-300'}">${verschil > 0 ? '+' : '−'}${formatEuro(Math.abs(verschil))}</span>`}` : ''}</p>
                 </div>
                 <span class="flex items-center gap-2 shrink-0">
                   ${verschil === null ? '' : Math.abs(verschil) < 0.01
