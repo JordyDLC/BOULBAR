@@ -258,9 +258,9 @@
 
   <!-- Bevestigingsvenster -->
   <div id="modal-backdrop" class="fixed inset-0 z-50 hidden bg-slate-950/80 backdrop-blur-sm items-center justify-center p-4">
-    <div id="modal-card" class="w-full max-w-sm rounded-3xl bg-slate900 border border-slate-700 p-5 shadow-2xl space-y-4">
+    <div id="modal-card" class="w-full max-w-sm max-h-[88vh] overflow-y-auto rounded-3xl bg-slate900 border border-slate-700 p-5 shadow-2xl space-y-4">
       <h3 id="modal-title" class="text-base font-bold text-white"></h3>
-      <p id="modal-message" class="text-sm text-slate-300 leading-relaxed"></p>
+      <div id="modal-message" class="text-sm text-slate-300 leading-relaxed"></div>
       <div id="modal-actions" class="flex gap-2.5 pt-1"></div>
     </div>
   </div>
@@ -332,6 +332,7 @@
       vink: 'M5 13l4 4L19 7',
       let: 'M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z',
       lijst: 'M4 6h16M4 12h16M4 18h16',
+      slot: 'M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z',
       bel: 'M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9',
       schuif: 'M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4',
       bliksem: 'M13 10V3L4 14h7v7l9-11h-7z',
@@ -527,7 +528,9 @@
         saldoVanaf: `${new Date().getFullYear()}-01-01`,
         saldoStartUren: 0,
         standaardPauze: 0,               // minuten pauze die standaard wordt afgetrokken (0 = geen)
-        herinnering: { dagelijks: false, tijd: '21:00', naDienst: true },
+        herinnering: { dagelijks: false, tijd: '21:00', naDienst: true, rooster: true },
+        inhoudingenPct: 3.1,             // werknemersinhoudingen (pensioen e.d.) in % van bruto, voor de netto-schatting
+        roosterWijzigingen: [],          // nog niet bekeken wijzigingen uit het gekoppelde rooster
         loonIngesteld: false,            // nieuwe gebruiker: eerst eigen loon en contracturen invullen
         thema: 'donker',                 // 'donker' | 'licht' | 'auto'
         accent: 'blauw',                 // accentkleur van knoppen, ring en grafieken
@@ -862,8 +865,11 @@
         herinnering: {
           dagelijks: h.dagelijks === true,
           tijd: isValidTime(h.tijd) ? h.tijd : '21:00',
-          naDienst: h.naDienst !== false
+          naDienst: h.naDienst !== false,
+          rooster: h.rooster !== false
         },
+        inhoudingenPct: Number.isFinite(Number(ps.inhoudingenPct)) && ps.inhoudingenPct !== null && ps.inhoudingenPct !== '' ? Math.min(30, Math.max(0, Number(ps.inhoudingenPct))) : 3.1,
+        roosterWijzigingen: Array.isArray(ps.roosterWijzigingen) ? ps.roosterWijzigingen.filter((w) => w && isValidISODate(w.datum) && typeof w.tekst === 'string').slice(0, 20) : [],
         // Bestaande gebruikers (al opgeslagen instellingen) hebben hun loon al ingesteld
         loonIngesteld: ps.loonIngesteld === true || (ps.loonIngesteld === undefined && Object.keys(ps).length > 0),
         thema: ['donker', 'licht', 'auto'].includes(ps.thema) ? ps.thema : 'donker',
@@ -920,6 +926,7 @@
     }
     function saveState() {
       calcCache.clear();
+      arbeidCache = null;
       try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
       } catch (err) {
@@ -992,6 +999,72 @@
       backdrop.classList.remove('hidden');
       backdrop.classList.add('flex');
     }
+    // Uitleg van het bedrag van één dienst (pop-up)
+    function openUitleg(id) {
+      const x = state.shifts.find((y) => y.id === id);
+      if (!x) return;
+      const b = calculateShiftBreakdown(x);
+      const r = tariefVoor(x.datum);
+      const t = r.toeslagen;
+      const u = r.basisUurloon;
+      const nr = (v) => formatNum(Math.round(v * 100) / 100);
+      const regels = [];
+      const regel = (label, uitleg, bedrag, cls = 'text-white') => regels.push(`<div class="flex items-start justify-between gap-3 py-1.5"><div class="min-w-0"><p class="text-sm text-slate-200">${label}</p>${uitleg ? `<p class="text-[11px] text-slate-400">${uitleg}</p>` : ''}</div><p class="text-sm font-semibold ${cls} shrink-0">${bedrag}</p></div>`);
+      if (b.oproepBedrag) regel('Niet ingezet (oproep)', `${nr(r.minimumUren)} u × ${formatEuro(u)}`, formatEuro(b.oproepBedrag));
+      else {
+        regel('Basisloon', `${formatHours(b.nettoUren)} × ${formatEuro(u)}`, formatEuro(b.basisLoonBedrag));
+        if (b.avondToeslagBedrag > 0.004) regel(`Avondtoeslag (${nr(t.avond)}%)`, `${formatHours(b.avondUren)} × ${nr(t.avond)}% × ${formatEuro(u)}`, `+${formatEuro(b.avondToeslagBedrag)}`, 'text-emerald-400');
+        if (b.nachtToeslagBedrag > 0.004) regel(`Nachttoeslag (${nr(t.nacht)}%)`, `${formatHours(b.nachtUren)} × ${nr(t.nacht)}% × ${formatEuro(u)}`, `+${formatEuro(b.nachtToeslagBedrag)}`, 'text-emerald-400');
+        if (b.weekendToeslagBedrag > 0.004) regel(`Weekendtoeslag (${nr(t.weekend)}%)`, `${formatHours(b.weekendUren)} × ${nr(t.weekend)}% × ${formatEuro(u)}`, `+${formatEuro(b.weekendToeslagBedrag)}`, 'text-emerald-400');
+        if (b.feestdagToeslagBedrag > 0.004) regel(`Feestdagtoeslag (${nr(t.feestdag)}%)`, `${formatHours(b.feestdagUren)} × ${nr(t.feestdag)}% × ${formatEuro(u)}`, `+${formatEuro(b.feestdagToeslagBedrag)}`, 'text-emerald-400');
+        if (b.oudjaarToeslagBedrag > 0.004) regel(`Oudjaar na 16:00 (${nr(t.oudjaarNa16)}%)`, `${formatHours(b.oudjaarUren)} × ${nr(t.oudjaarNa16)}% × ${formatEuro(u)}`, `+${formatEuro(b.oudjaarToeslagBedrag)}`, 'text-emerald-400');
+        if (b.pilotRvBedrag > 0.004) regel(`Roostervrije dag (${nr(t.pilotRoostervrij)}%)`, `${formatHours(b.pilotUren)} × ${nr(t.pilotRoostervrij)}% × ${formatEuro(u)}`, `+${formatEuro(b.pilotRvBedrag)}`, 'text-emerald-400');
+        if (b.pilotTienBedrag > 0.004) regel(`Buiten rooster (${nr(t.pilotFmt)}%)`, `${formatHours(b.pilotTienUren)} × ${nr(t.pilotFmt)}% × ${formatEuro(u)}`, `+${formatEuro(b.pilotTienBedrag)}`, 'text-emerald-400');
+        if (!b.pilotRvBedrag && !b.pilotTienBedrag && b.pilotToeslagBedrag > 0.004) regel('Pilottoeslag', `${formatHours(b.pilotUren)}`, `+${formatEuro(b.pilotToeslagBedrag)}`, 'text-emerald-400');
+        if (b.verschuivingBedrag > 0.004) regel(`Verschuiving (${x.verschuiving}%)`, `${formatHours(b.verschuivingUren)} × ${x.verschuiving}% × ${formatEuro(u)}`, `+${formatEuro(b.verschuivingBedrag)}`, 'text-emerald-400');
+        if (b.minimumBedrag > 0.004) regel('Aanvulling minimum per dienst', `tot ${nr(r.minimumUren)} u (art. 45)`, `+${formatEuro(b.minimumBedrag)}`);
+        if (b.ziekteKorting > 0.004) regel(b.wachtdag ? 'Wachtdag (onbetaald)' : `Ziekte (${nr(r.ziektePct)}% doorbetaald)`, '', `−${formatEuro(b.ziekteKorting)}`, 'text-amber-300');
+        if (b.reiskostenBedrag > 0.004) regel('Reiskosten', `${nr(r.retourKm)} km × ${formatEuro(r.reiskostenPerKm)} (onbelast)`, `+${formatEuro(b.reiskostenBedrag)}`);
+      }
+      const sum = summarizePeriod(periodIndexFor(x.datum), true);
+      const ns = nettoSchatting(sum);
+      const reis = b.reiskostenBedrag || 0;
+      const factor = sum.brutoExclReis > 0 ? (ns.netto - sum.reiskostenBedrag) / sum.brutoExclReis : 0;
+      const netto = (b.brutoDienstBedrag - reis) * factor + reis;
+      const w = arbeidstijdWaarschuwingen().get(x.id) || [];
+      const html = `
+        <div class="text-left">
+          <p class="text-xs text-slate-400 mb-1">${escapeHtml(formatDutchDate(x.datum))} · ${x.startTijd}–${x.eindTijd}${x.locatie ? ` · ${escapeHtml(x.locatie)}` : ''}</p>
+          <div class="divide-y divide-slate-800">${regels.join('')}</div>
+          <div class="flex items-center justify-between gap-3 pt-2 mt-1 border-t-2 border-slate-700">
+            <p class="text-sm font-bold text-white">Bruto voor deze dienst</p><p class="text-base font-extrabold text-white">${formatEuro(b.brutoDienstBedrag)}</p>
+          </div>
+          <div class="flex items-center justify-between gap-3 pt-1">
+            <p class="text-xs text-slate-400">Netto ongeveer (schatting)</p><p class="text-sm font-semibold text-sky-300">≈ ${formatEuro(netto)}</p>
+          </div>
+          ${w.length ? `<div class="mt-3 rounded-2xl bg-amber-500/10 border border-amber-400/30 px-3 py-2 text-[11px] text-amber-200"><p class="font-semibold mb-0.5">Let op (cao arbeidstijden)</p>${w.map((v) => `<p>${escapeHtml(v)}</p>`).join('')}</div>` : ''}
+          <p class="text-[10px] text-slate-500 mt-3">Indicatie op basis van je tarieven ${tariefLabel(r).toLowerCase()}. Je loonstrook is leidend.</p>
+        </div>`;
+      const backdrop = document.getElementById('modal-backdrop');
+      document.getElementById('modal-title').textContent = 'Zo is dit bedrag berekend';
+      document.getElementById('modal-message').innerHTML = html;
+      const actions = document.getElementById('modal-actions');
+      actions.innerHTML = '';
+      const bewerk = document.createElement('button');
+      bewerk.type = 'button';
+      bewerk.className = 'flex-1 py-3 px-4 rounded-2xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-sm font-semibold transition touch-manipulation';
+      bewerk.textContent = 'Bewerken';
+      bewerk.addEventListener('click', () => { closeModal(); if (roosterPagina) roosterPagina = null; gotoTab('uren'); bewerkDienst(x.id); });
+      const sluit = document.createElement('button');
+      sluit.type = 'button';
+      sluit.className = 'flex-1 py-3 px-4 rounded-2xl bg-sky-400 hover:bg-sky-300 text-slate-950 text-sm font-semibold transition touch-manipulation';
+      sluit.textContent = 'Sluiten';
+      sluit.addEventListener('click', closeModal);
+      actions.append(bewerk, sluit);
+      backdrop.classList.remove('hidden');
+      backdrop.classList.add('flex');
+    }
+
     function closeModal() {
       const b = document.getElementById('modal-backdrop');
       b.classList.add('hidden');
@@ -1185,13 +1258,14 @@
 
     // Overzicht van één loonperiode (alleen bevestigde diensten; geplande apart)
     const periodCache = new Map();
-    function summarizePeriod(index) {
-      if (periodCache.has(index)) return periodCache.get(index);
+    function summarizePeriod(index, metGepland = false) {
+      const sleutel = metGepland ? `p${index}` : index;
+      if (periodCache.has(sleutel)) return periodCache.get(sleutel);
       const start = periodStartFor(index);
       const end = periodEndFor(index);
       const all = shiftsInPeriod(index);
-      const shifts = all.filter((s) => !s.gepland);
-      const planned = all.filter((s) => s.gepland);
+      const shifts = metGepland ? all : all.filter((s) => !s.gepland);
+      const planned = metGepland ? [] : all.filter((s) => s.gepland);
       const s = { index, start, end, shifts, planned, aantalDiensten: shifts.length };
       SHIFT_KEYS.forEach((k) => { s[k] = 0; });
       for (const shift of shifts) {
@@ -1256,8 +1330,97 @@
         s.geplandUren += b.nettoUren;
         s.geplandBruto += b.brutoDienstBedrag;
       }
-      periodCache.set(index, s);
+      periodCache.set(sleutel, s);
       return s;
+    }
+
+    // ----- Arbeidstijd en rusttijd volgens de cao (art. 26, 27 en 28) -----
+    let arbeidCache = null;
+    function isNachtdienst(x) {
+      // Meer dan 1 uur arbeid tussen 00:00 en 06:00
+      const b = shiftStartDate(x).getTime(), e = shiftEndDate(x).getTime();
+      let nacht = 0;
+      for (let d = new Date(b); d.getTime() < e; d = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1)) {
+        const nul = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+        nacht += Math.max(0, Math.min(e, nul + 6 * 3600000) - Math.max(b, nul));
+      }
+      return nacht > 3600000;
+    }
+    function arbeidsUren(x) { return Math.max(0, (shiftEndDate(x) - shiftStartDate(x)) / 3600000 - (Number(x.pauzeMinuten) || 0) / 60); }
+    function arbeidstijdWaarschuwingen() {
+      if (arbeidCache) return arbeidCache;
+      const map = new Map();
+      const add = (id, t) => { if (!map.has(id)) map.set(id, []); if (!map.get(id).includes(t)) map.get(id).push(t); };
+      const diensten = state.shifts.filter((x) => x.soort === 'dienst').sort((a, b) => shiftStartDate(a) - shiftStartDate(b));
+      const nr = (v) => formatNum(Math.round(v * 10) / 10);
+      let reeks = 0;
+      diensten.forEach((x, i) => {
+        const uren = arbeidsUren(x);
+        const nacht = isNachtdienst(x);
+        if (nacht && uren > 9) add(x.id, `Nachtdienst van ${nr(uren)} u (max. 9 u)`);
+        else if (uren > 12) add(x.id, `Dienst van ${nr(uren)} u (max. 12 u, normaal 10 u)`);
+        else if (uren > 10) add(x.id, `Dienst van ${nr(uren)} u (normaal max. 10 u)`);
+        const vorige = diensten[i - 1];
+        if (vorige) {
+          const rust = (shiftStartDate(x) - shiftEndDate(vorige)) / 3600000;
+          const vNacht = isNachtdienst(vorige);
+          let nodig = 11, reden = '';
+          if (vNacht && shiftEndDate(vorige).getHours() >= 2 && shiftEndDate(vorige).getHours() < 12) { nodig = 14; reden = ' na nachtdienst'; }
+          if (vNacht && !nacht && reeks >= 3) { nodig = 48; reden = ` na ${reeks} nachtdiensten`; }
+          if (rust >= 0 && rust < nodig) add(x.id, `Rust van ${nr(rust)} u${reden} (min. ${nodig} u)`);
+          reeks = nacht ? (vNacht && rust < 24 ? reeks + 1 : 1) : 0;
+        } else reeks = nacht ? 1 : 0;
+        if (nacht && reeks > 7) add(x.id, `${reeks}e nachtdienst op rij (max. 7)`);
+      });
+      // Per week (ma–zo) maximaal 60 uur
+      const perWeek = {};
+      diensten.forEach((x) => {
+        const d = parseDateLocal(x.datum); const ma = addDaysISO(x.datum, -((d.getDay() + 6) % 7));
+        (perWeek[ma] = perWeek[ma] || []).push(x);
+      });
+      Object.values(perWeek).forEach((lijst) => {
+        const tot = lijst.reduce((t, x) => t + arbeidsUren(x), 0);
+        if (tot > 60) lijst.forEach((x) => add(x.id, `${nr(tot)} u in deze week (max. 60 u)`));
+      });
+      arbeidCache = map;
+      return map;
+    }
+    function waarschuwingHtml(x, klein = false) {
+      const w = arbeidstijdWaarschuwingen().get(x.id);
+      if (!w || !w.length) return '';
+      return `<span class="arbeid-waarschuwing flex items-start gap-1 ${klein ? 'text-[10px]' : 'text-[11px]'} font-semibold text-amber-300 mt-1">${icoon('let', 'w-3.5 h-3.5 shrink-0 mt-px', 2.2)}<span>${w.map(escapeHtml).join(' · ')}</span></span>`;
+    }
+
+    // ----- Netto-schatting: loonheffing met heffingskortingen (witte tabel, loonheffingskorting aan) -----
+    const BELASTING = {
+      2026: { schijven: [[38883, 0.3575], [78426, 0.3756], [Infinity, 0.495]], ahk: [3115, 29736, 0.06398],
+        ak: [[11965, 0, 0.08324, 0], [25845, 996, 0.31009, 11965], [45592, 5300, 0.0195, 25845], [132920, 5685, -0.0651, 45592]] },
+      2027: { schijven: [[39337, 0.3584], [80819, 0.3802], [Infinity, 0.495]], ahk: [3164, 30910, 0.0634],
+        ak: [[12438, 0, 0.08273, 0], [26865, 1029, 0.30297, 12438], [47784, 5400, 0.01869, 26865], [136740, 5791, -0.0651, 47784]] }
+    };
+    function jaarLoonheffing(jaar, loon) {
+      const t = BELASTING[jaar] || BELASTING[jaar > 2027 ? 2027 : 2026];
+      let heffing = 0, vorige = 0;
+      for (const [grens, pct] of t.schijven) { if (loon > vorige) heffing += (Math.min(loon, grens) - vorige) * pct; vorige = grens; }
+      const [ahkMax, ahkGrens, ahkAf] = t.ahk;
+      const ahk = Math.max(0, loon <= ahkGrens ? ahkMax : ahkMax - ahkAf * (loon - ahkGrens));
+      let ak = 0;
+      for (const [grens, basis, pct, vanaf] of t.ak) { if (loon <= grens) { ak = basis + pct * (loon - vanaf); break; } }
+      return Math.max(0, heffing - ahk - Math.max(0, ak));
+    }
+    // Schatting van het netto bedrag van een periode (vakantiegeld komt apart in mei/juni)
+    function nettoSchatting(sum) {
+      const perJaar = 52 / Math.max(1, sum.weeks);
+      const jaar = Number(sum.start.slice(0, 4));
+      const pct = (Number(state.settings.inhoudingenPct) || 0) / 100;
+      const bruto = Math.max(0, sum.brutoExclReis - sum.bonus);
+      const inhoudingen = bruto * pct;
+      const tabelloon = bruto - inhoudingen;
+      const loonheffing = jaarLoonheffing(jaar, tabelloon * perJaar) / perJaar;
+      // Eenmalige bedragen (bonus) tegen het tarief bovenop je jaarloon
+      const bonusBelast = sum.bonus > 0 ? jaarLoonheffing(jaar, tabelloon * perJaar + sum.bonus * (1 - pct)) - jaarLoonheffing(jaar, tabelloon * perJaar) : 0;
+      const netto = tabelloon - loonheffing + sum.bonus * (1 - pct) - bonusBelast + sum.reiskostenBedrag;
+      return { netto: Math.max(0, netto), loonheffing: loonheffing + bonusBelast, inhoudingen: inhoudingen + sum.bonus * pct, factor: sum.bruto > 0 ? Math.max(0, netto) / sum.bruto : 0 };
     }
 
     // Lopend saldo van plus- en minuren vanaf de ingestelde startdatum t/m de gegeven periode
@@ -1710,6 +1873,120 @@
       return { doc, naam: `BOULBAR_${(info.nr ? `P${info.nr}_${sum.start.slice(0, 4)}` : `periode_${sum.start}`)}.pdf` };
     }
 
+    // ----- Jaaroverzicht als PDF -----
+    async function maakJaarPdf(year) {
+      const { jsPDF } = await loadJsPdf();
+      const indices = periodsInYear(year);
+      const sums = indices.map((i) => summarizePeriod(i));
+      const doc = new jsPDF({ unit: 'mm', format: 'a4', compress: true });
+      const W = 210, M = 15, B = W - 2 * M;
+      const eur = (v) => `€ ${(Number.isFinite(v) ? v : 0).toFixed(2).replace('.', ',').replace(/\B(?=(\d{3})+(?!\d),)/g, '.')}`;
+      const uur = (v) => `${(Number.isFinite(v) ? v : 0).toFixed(2).replace('.', ',')} u`;
+      const plat = (t) => String(t).replace(/[\u00a0\u202f\u2009]/g, ' ').replace(/[–—]/g, '-').replace(/−/g, '-').replace(/·/g, '•').replace(/≈/g, '~');
+      const acc = ACCENTEN[state.settings.accent] || ACCENTEN.blauw;
+      const rgbVan = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+      const kleur = { inkt: [15, 23, 42], grijs: [100, 116, 139], licht: [241, 245, 249], lijn: [226, 232, 240], blauw: rgbVan(acc.donker), logo: rgbVan(acc.kleur), groen: [5, 150, 105], amber: [180, 83, 9] };
+      const tekst = (t, x, y, opt = {}) => {
+        doc.setFont('helvetica', opt.vet ? 'bold' : 'normal');
+        doc.setFontSize(opt.grootte || 9);
+        doc.setTextColor(...(opt.kleur || kleur.inkt));
+        doc.text(plat(t), x, y, { align: opt.align || 'left' });
+      };
+      const logo = await logoAlsPng(acc.kleur, 220);
+      const kop = () => {
+        doc.setFillColor(15, 23, 42);
+        doc.rect(0, 0, W, 30, 'F');
+        if (logo) doc.addImage(logo.data, 'PNG', M, 6, 18 * logo.ratio, 18);
+        tekst('BOULBAR', M + 21, 15, { vet: true, grootte: 17, kleur: [255, 255, 255] });
+        tekst('Uren & toeslagen • Jaaroverzicht', M + 21, 21.5, { grootte: 9, kleur: kleur.logo });
+        tekst(String(year), W - M, 17, { vet: true, grootte: 16, kleur: [255, 255, 255], align: 'right' });
+      };
+      kop();
+      let y = 39;
+      const tot = { uren: 0, bruto: 0, toeslagen: 0, reis: 0, vg: 0, netto: 0, nettoLs: 0, nettoN: 0, opbouw: 0 };
+      const rijen = sums.map((s) => {
+        const ls = state.loonstroken[s.start];
+        const echtNetto = ls && Number.isFinite(ls.netto);
+        const netto = echtNetto ? ls.netto : (s.leeg ? 0 : nettoSchatting(s).netto);
+        tot.uren += s.urenTotaal; tot.bruto += s.bruto; tot.toeslagen += s.toeslagenTotaal; tot.reis += s.reiskostenBedrag;
+        tot.vg += s.vakantiegeld; tot.netto += netto; tot.opbouw += s.vakantieOpbouw;
+        if (echtNetto) { tot.nettoLs += ls.netto; tot.nettoN += 1; }
+        return [periodInfo(s.index).nr ? `P${periodInfo(s.index).nr}` : '', formatPeriodRange(s.start), s.leeg ? '-' : uur(s.urenTotaal), s.leeg ? '-' : eur(s.toeslagenTotaal), s.leeg ? '-' : eur(s.reiskostenBedrag), s.leeg ? '-' : eur(s.bruto), s.leeg && !echtNetto ? '-' : `${echtNetto ? '' : '~ '}${eur(netto)}`, s.leeg ? '-' : eur(s.vakantiegeld)];
+      });
+      // Samenvatting
+      const vak = vakantieOverzicht(year);
+      const blokken = [
+        ['Uren (incl. verlof)', uur(tot.uren), kleur.inkt], ['Bruto totaal', eur(tot.bruto), kleur.blauw],
+        ['Toeslagen', eur(tot.toeslagen), kleur.groen], ['Netto (loonstrook / ~ schatting)', eur(tot.netto), kleur.inkt],
+        ['Reiskosten', eur(tot.reis), kleur.inkt], ['Vakantiegeld opbouw', eur(tot.vg), kleur.inkt],
+        ['Vakantie-uren opbouw', `+${uur(tot.opbouw)}`, kleur.inkt], ['Saldo vakantie-uren', uur(vak.saldo), kleur.inkt]
+      ];
+      const bw = (B - 3 * 3) / 4;
+      blokken.forEach(([label, waarde, k], i) => {
+        const bx = M + (i % 4) * (bw + 3), by = y + Math.floor(i / 4) * 19;
+        doc.setFillColor(...kleur.licht);
+        doc.roundedRect(bx, by, bw, 16, 2.5, 2.5, 'F');
+        tekst(label, bx + 3.5, by + 5.6, { grootte: 7, kleur: kleur.grijs });
+        tekst(waarde, bx + 3.5, by + 12.2, { vet: true, grootte: 11, kleur: k });
+      });
+      y += 44;
+      // Tabel per periode
+      // x-positie per kolom: links uitgelijnd voor nr en periode, rechts uitgelijnd voor getallen
+      const xs = [M + 1.5, M + 11, M + 78, M + 99, M + 120, M + 142, M + 164, W - M - 1.5];
+      const kopRij = ['', 'Periode', 'Uren', 'Toeslagen', 'Reiskosten', 'Bruto', 'Netto', 'Vak.geld'];
+      const zet = (t, i, opt) => tekst(t, xs[i], y, { ...opt, align: i >= 2 ? 'right' : 'left' });
+      const tabelKop = () => {
+        doc.setFillColor(...kleur.blauw);
+        doc.roundedRect(M, y - 4.6, B, 7, 1.5, 1.5, 'F');
+        kopRij.forEach((t, i) => zet(t, i, { vet: true, grootte: 8, kleur: [255, 255, 255] }));
+        y += 6.5;
+      };
+      tabelKop();
+      rijen.forEach((r, n) => {
+        if (y > 275) { doc.addPage(); kop(); y = 40; tabelKop(); }
+        if (n % 2 === 0) { doc.setFillColor(...kleur.licht); doc.rect(M, y - 4.3, B, 6.4, 'F'); }
+        r.forEach((t, i) => zet(t, i, { grootte: 8, vet: i === 0 }));
+        y += 6.4;
+      });
+      doc.setDrawColor(...kleur.inkt);
+      doc.line(M, y - 3.6, W - M, y - 3.6);
+      y += 1.5;
+      ['', 'Totaal', uur(tot.uren), eur(tot.toeslagen), eur(tot.reis), eur(tot.bruto), eur(tot.netto), eur(tot.vg)]
+        .forEach((t, i) => zet(t, i, { grootte: 8.5, vet: true }));
+      y += 9;
+      const noot = [
+        `Netto: bedragen met ~ zijn een schatting (loonheffing ${year} met heffingskortingen en ${formatNum(state.settings.inhoudingenPct)}% inhoudingen); zonder ~ komen ze van je loonstrook (${tot.nettoN} ingevuld).`,
+        'Vakantiegeld wordt apart uitbetaald (meestal in mei of juni) en zit niet in bruto of netto per periode.',
+        'Dit overzicht is een indicatie op basis van je eigen instellingen. Je loonstroken en jaaropgave zijn leidend.'
+      ];
+      noot.forEach((t) => { if (y > 285) { doc.addPage(); kop(); y = 40; } doc.splitTextToSize(plat(t), B).forEach((l) => { tekst(l, M, y, { grootte: 7.5, kleur: kleur.grijs }); y += 3.8; }); y += 1; });
+      const totaal = doc.getNumberOfPages();
+      for (let p = 1; p <= totaal; p++) {
+        doc.setPage(p);
+        tekst(`BOULBAR • Jaaroverzicht ${year} • gemaakt op ${formatLongDate(todayISO())}`, M, 292, { grootte: 7, kleur: kleur.grijs });
+        tekst(`${p}/${totaal}`, W - M, 292, { grootte: 7, kleur: kleur.grijs, align: 'right' });
+      }
+      return { doc, naam: `BOULBAR-jaaroverzicht-${year}.pdf` };
+    }
+    async function exportJaarPdf() {
+      const knop = document.getElementById('jaar-pdf-btn');
+      if (knop) { knop.disabled = true; knop.classList.add('opacity-60'); }
+      try {
+        const { doc, naam } = await maakJaarPdf(viewYear);
+        if (NATIVE && typeof window.AndroidBridge.saveFileBase64 === 'function') {
+          window.AndroidBridge.saveFileBase64(naam, 'application/pdf', doc.output('datauristring').split(',')[1]);
+        } else {
+          triggerDownload(new Uint8Array(doc.output('arraybuffer')), naam, 'application/pdf');
+          if (!IS_IOS) showToast(`PDF gemaakt: ${naam}`, 'success');
+        }
+      } catch (err) {
+        console.error(err);
+        showToast('De PDF kon niet gemaakt worden.', 'error');
+      } finally {
+        if (knop) { knop.disabled = false; knop.classList.remove('opacity-60'); }
+      }
+    }
+
     async function exportPeriodePdf() {
       const knop = document.getElementById('export-pdf-btn');
       if (knop) { knop.disabled = true; knop.classList.add('opacity-60'); }
@@ -1742,6 +2019,7 @@
         .slice(0, 30);
       try {
         window.AndroidBridge.setReminders(JSON.stringify({ dagelijks: h.dagelijks, tijd: h.tijd, naDienst: h.naDienst, diensten }));
+        if (typeof window.AndroidBridge.setRoosterSync === 'function') window.AndroidBridge.setRoosterSync(state.settings.roosterLink || '', h.rooster !== false);
       } catch (e) {
         console.error(e);
       }
@@ -1963,6 +2241,7 @@
           <button type="button" class="remove-demo-btn shrink-0 py-2 px-3 rounded-2xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/40 text-amber-100 text-xs font-semibold transition touch-manipulation min-h-[40px]">Verwijderen</button>
         </section>`;
       }
+      if (activeTab !== 'overzicht' || viewPeriod !== currentPeriodIndex()) html += renderRoosterWijzigingBanner();
       html += renderRoosterWegBanner();
       const now = Date.now();
       const teBevestigen = state.shifts.filter((s) => s.gepland && shiftEndDate(s).getTime() <= now);
@@ -2003,7 +2282,7 @@
       const nietGewerkt = sum.verlofUren + sum.vakantieUren + sum.ziekUren;
 
       let html = renderPeriodNav({ withSettings: false });
-      if (viewPeriod === currentPeriodIndex()) html += renderKomendRooster();
+      if (viewPeriod === currentPeriodIndex()) html += renderRoosterWijzigingBanner() + renderKomendRooster();
       html += renderBanners();
 
       if (sum.shifts.length === 0) {
@@ -2050,10 +2329,27 @@
             <div class="min-w-0">
               <p class="text-xs text-sky-300 font-medium">Bruto totaal (indicatie)</p>
               <p class="text-[1.7rem] font-extrabold text-white leading-tight mt-0.5" ${telOp(sum.bruto, 'euro', 'ov-bruto')}>${formatEuro(sum.bruto)}</p>
-              ${sum.planned.length ? `<p class="text-[11px] text-sky-200/80 mt-1">Met ${sum.planned.length} gepland: ${formatEuro(sum.bruto + sum.geplandBruto)}</p>` : ''}
+              ${(() => { const ls = state.loonstroken[sum.start]; return ls && Number.isFinite(ls.netto)
+                ? `<p id="netto-schatting" class="text-[11px] text-emerald-300/90 mt-1">${formatEuro(ls.netto)} netto (loonstrook)</p>`
+                : `<p id="netto-schatting" class="text-[11px] text-sky-200/80 mt-1">≈ ${formatEuro(nettoSchatting(sum).netto)} netto (schatting)</p>`; })()}
             </div>
             <p class="text-xs text-slate-300 text-right shrink-0">Basis: ${formatEuro(sum.basisLoonBedrag)}</p>
           </div>
+          ${sum.planned.length && !sum.afgelopen ? (() => {
+            const pr = summarizePeriod(sum.index, true);
+            return `
+          <div id="prognose-kaart" class="col-span-2 rounded-3xl bg-slate900 border border-dashed border-sky-500/40 p-4 space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <p class="text-xs font-semibold text-sky-300">Verwachting deze periode</p>
+              <p class="text-[11px] text-slate-500">Met ${sum.planned.length} geplande dienst${sum.planned.length === 1 ? '' : 'en'}</p>
+            </div>
+            <div class="grid grid-cols-3 gap-2 text-center">
+              <div class="rounded-2xl bg-slate950/60 border border-slate-800 px-2 py-2"><p class="text-[10px] text-slate-400">Uren</p><p class="text-sm font-bold text-white">${formatHours(pr.urenTotaal)}</p><p class="text-[10px] ${pr.saldo >= 0 ? 'text-emerald-400' : 'text-amber-300'}">${formatSigned(pr.saldo)}</p></div>
+              <div class="rounded-2xl bg-slate950/60 border border-slate-800 px-2 py-2"><p class="text-[10px] text-slate-400">Bruto</p><p class="text-sm font-bold text-white">${formatEuro(pr.bruto)}</p><p class="text-[10px] text-emerald-400">+${formatEuro(pr.toeslagenTotaal)}</p></div>
+              <div class="rounded-2xl bg-slate950/60 border border-slate-800 px-2 py-2"><p class="text-[10px] text-slate-400">Netto ≈</p><p class="text-sm font-bold text-white">${formatEuro(nettoSchatting(pr).netto)}</p><p class="text-[10px] text-slate-500">Schatting</p></div>
+            </div>
+          </div>`;
+          })() : ''}
           <div class="${CARD}">
             <p class="text-xs text-slate-400 font-medium">Totaal toeslagen</p>
             <p class="text-xl font-bold text-emerald-400 mt-1" ${telOp(sum.toeslagenTotaal, 'euro', 'ov-toeslag')}>${formatEuro(sum.toeslagenTotaal)}</p>
@@ -2337,6 +2633,7 @@
               <span class="min-w-0 flex-1">
                 <span class="block text-sm font-bold text-white truncate">${escapeHtml(isDienst ? (x.locatie || 'Dienst') : SOORTEN[x.soort])}</span>
                 <span class="block text-[11px] text-slate-400">${formatHours(b.nettoUren)}${b.nachtUren ? ' · nacht' : ''}${x.gepland ? ' · gepland' : klaar ? ' · bevestigd' : ''}</span>
+                ${waarschuwingHtml(x, true)}
                 ${licht ? `<span class="block mt-0.5 text-[11px] font-semibold text-sky-200 whitespace-nowrap">${aftelTekst(x).bezig ? 'Nu bezig · ' : ''}<span data-aftel="${escapeHtml(x.id)}">${aftelTekst(x).tekst}</span></span>` : ''}
                 ${licht && aftelTekst(x).bezig ? `<span class="block h-1.5 mt-1.5 rounded-full bg-slate-800 overflow-hidden"><span class="block h-full bg-sky-400 rounded-full" data-aftel-balk="${escapeHtml(x.id)}" style="width:${aftelTekst(x).pct.toFixed(1)}%"></span></span>` : ''}
               </span>
@@ -2610,7 +2907,8 @@
       ['sjablonen', 'Snelknoppen', 'bliksem', 'Vaste diensten met één tik invullen'],
       ['weergave', 'Weergave', 'oog', 'Thema, accentkleur, tekstgrootte, locaties'],
       ['gegevens', 'Agenda & Gegevens', 'opslag', 'PDF, agenda, CSV en back-up'],
-      ['spelregels', 'Handleiding', 'boek', 'Hoe de app rekent (cao en pilot)']
+      ['spelregels', 'Handleiding', 'boek', 'Hoe de app rekent (cao en pilot)'],
+      ['privacy', 'Privacy', 'slot', 'Je gegevens, rooster, loonstrook en eigendom']
     ];
     function renderSettingsLijst() {
       return `
@@ -2637,7 +2935,7 @@
       else if (settingsSection === 'weergave') body = renderWeergaveForm();
       else if (settingsSection === 'gegevens') body = renderGegevensForm();
       else if (settingsSection === 'rooster') body = renderRoosterInstellingen();
-      else if (settingsSection === 'spelregels') body = '';
+      else if (settingsSection === 'spelregels' || settingsSection === 'privacy') body = '';
       else body = renderSjablonenBeheer();
       const item = INSTELLINGEN().find(([k]) => k === settingsSection);
       return `
@@ -2682,6 +2980,7 @@
     function renderRoosterInstellingen() {
       return `
         <div class="space-y-3">
+          ${renderRoosterWijzigingBanner()}
           ${renderRoosterWegBanner()}
           <p class="text-xs text-slate-400">Koppel je rooster-link, dan komen je diensten vanzelf in de app. Of importeer een rooster-PDF of agendabestand.</p>
           ${renderRoosterLinkKaart()}
@@ -2719,10 +3018,33 @@
         </div>`;
     }
 
+    function renderPrivacyTab() {
+      const p = (t) => `<p>${t}</p>`;
+      return `
+        <section class="space-y-3">
+          <article class="${CARD} space-y-2.5 text-sm text-slate-300 leading-relaxed">
+            <h3 class="text-sm font-bold text-white">Jouw gegevens</h3>
+            ${p('Alles wat je invoert blijft op dit apparaat. Geen account, geen advertenties, geen tracking. Alleen als jij een export, back-up of agendabestand maakt, wordt er een bestand op je telefoon gezet.')}
+            ${p('Gebruik je de app op meer apparaten (bijv. Android én iPhone), dan heeft elk apparaat zijn eigen gegevens. Overzetten doe je bij Instellingen → Agenda &amp; Gegevens met Back-up maken en Back-up terugzetten.')}
+          </article>
+          <article class="${CARD} space-y-2.5 text-sm text-slate-300 leading-relaxed">
+            <h3 class="text-sm font-bold text-white">Rooster en loonstrook</h3>
+            ${p('Een rooster-PDF of loonstrook wordt alleen op je telefoon gelezen. Uit een rooster neemt de app alleen datums, tijden en werkplek over; je naam, adres en personeelsnummer worden niet opgeslagen. Het bestand wordt nergens heen gestuurd.')}
+            ${p('Je netto-schatting, waarschuwingen en meldingen worden op je telefoon berekend. Er gaan geen bedragen of diensten naar de ontwikkelaars of naar anderen.')}
+            ${p('Koppel je een rooster-link, dan haalt de app je rooster op bij die link. In de iPhone-web-app gaat dat bij ORTEC via een doorgever van BOULBAR, omdat de browser het rechtstreeks niet toestaat. Die doorgever geeft de agenda alleen door en bewaart niets, ook de link niet.')}
+          </article>
+          <article class="${CARD} space-y-2.5 text-sm text-slate-300 leading-relaxed">
+            <h3 class="text-sm font-bold text-white">Eigendom</h3>
+            ${p('<strong class="text-white">© 2026 A. Boulbarsse en J. de le Cluse.</strong> Deze app is eigendom van A. Boulbarsse en J. de le Cluse en mag niet zonder hun toestemming worden gebruikt, gekopieerd, verspreid of aangepast.')}
+            ${p('Gebruikt <span class="text-slate-400">pdf.js</span> (Mozilla, Apache-licentie 2.0) om PDF-bestanden te lezen en <span class="text-slate-400">jsPDF</span> (MIT-licentie) om PDF-bestanden te maken.')}
+          </article>
+        </section>`;
+    }
+
     function renderInstellingenTab() {
       if (loonstrookImport) return renderLoonstrookImport();
       if (!settingsSection) return renderSettingsLijst();
-      return renderSettings() + (settingsSection === 'spelregels' ? renderSpelregelsTab() : '');
+      return renderSettings() + (settingsSection === 'spelregels' ? renderSpelregelsTab() : settingsSection === 'privacy' ? renderPrivacyTab() : '');
     }
 
     function numField(label, name, value, step, extraCls = '') {
@@ -2848,6 +3170,11 @@
             </div>
           </div>
           <div class="pt-1 border-t border-slate-800 space-y-2">
+            <p class="text-xs font-semibold text-slate-300 mt-3">Netto-schatting</p>
+            ${numField('Inhoudingen pensioen e.d. (% van bruto)', 'inhoudingenPct', s.inhoudingenPct, '0.01')}
+            <p class="text-[11px] text-slate-500">Voor de schatting van je netto loon. Staat op je loonstrook (pensioenpremie en andere inhoudingen, zonder loonheffing); bij het importeren van je loonstrook wordt dit automatisch ingevuld.</p>
+          </div>
+          <div class="pt-1 border-t border-slate-800 space-y-2">
             <p class="text-xs font-semibold text-slate-300 mt-3">Pauze</p>
             ${numField('Standaardpauze per dienst (min)', 'standaardPauze', s.standaardPauze, '5')}
             <p class="text-[11px] text-slate-500">0 = er wordt standaard geen pauze van je uren afgetrokken. Wordt ingevuld bij een nieuwe dienst en bij het importeren van je rooster; per dienst kun je het altijd aanpassen.</p>
@@ -2932,11 +3259,27 @@
     function renderHerinneringForm() {
       const h = state.settings.herinnering;
       if (!NATIVE) {
-        return `<p class="text-xs text-slate-400 rounded-2xl bg-slate950/60 border border-slate-800 px-3.5 py-3">Meldingen en het app-slot werken alleen in de Android-app. ${IS_IOS ? 'Op de iPhone kun je wel de schermtijd- of app-vergrendeling van iOS gebruiken (lang drukken op het app-icoon → Vereis Face ID).' : ''}</p>`;
+        const kan = 'Notification' in window && 'serviceWorker' in navigator;
+        const toestemming = kan ? Notification.permission : 'denied';
+        return `
+        <div class="space-y-3">
+          <div class="rounded-2xl bg-slate950/60 border border-slate-800 px-3.5 py-3 space-y-2">
+            <p class="text-sm font-medium text-slate-200">Melding bij roosterwijziging</p>
+            <p class="text-[11px] text-slate-400">Verandert er iets in je gekoppelde rooster, dan zie je dat bovenaan het Overzicht${kan ? ', en krijg je een melding als de app op de achtergrond open staat' : ''}.${IS_IOS ? ' Op de iPhone werkt een melding alleen als BOULBAR op je beginscherm staat.' : ''}</p>
+            ${kan && toestemming !== 'granted' ? `<button type="button" id="web-melding-btn" class="w-full ${BTN_SECONDARY}">${toestemming === 'denied' ? 'Meldingen staan uit in je browser' : 'Meldingen toestaan'}</button>` : ''}
+            ${toestemming === 'granted' ? '<p class="text-[11px] text-emerald-400">Meldingen staan aan.</p>' : ''}
+          </div>
+          <p class="text-xs text-slate-400 rounded-2xl bg-slate950/60 border border-slate-800 px-3.5 py-3">Herinneringen en het app-slot werken alleen in de Android-app. ${IS_IOS ? 'Op de iPhone kun je wel de schermtijd- of app-vergrendeling van iOS gebruiken (lang drukken op het app-icoon → Vereis Face ID).' : ''}</p>
+        </div>`;
       }
       const lock = nativeLockEnabled();
       return `
         <form id="herinnering-form" class="space-y-3">
+          <label class="flex items-start gap-3 rounded-2xl bg-slate950/60 border border-slate-800 px-3.5 py-3 cursor-pointer">
+            <input type="checkbox" name="rooster" ${h.rooster ? 'checked' : ''} class="mt-0.5 w-5 h-5 accent-sky-500 shrink-0" />
+            <span><span class="block text-sm font-medium text-slate-200">Melding bij roosterwijziging</span>
+            <span class="block text-[11px] text-slate-400 mt-0.5">Elk kwartier kijkt de app of je gekoppelde rooster is veranderd, ook als de app dicht is.</span></span>
+          </label>
           <label class="flex items-start gap-3 rounded-2xl bg-slate950/60 border border-slate-800 px-3.5 py-3 cursor-pointer">
             <input type="checkbox" name="naDienst" ${h.naDienst ? 'checked' : ''} class="mt-0.5 w-5 h-5 accent-sky-500 shrink-0" />
             <span><span class="block text-sm font-medium text-slate-200">Melding na een geplande dienst</span>
@@ -3194,8 +3537,9 @@
     let roosterWeg = [];   // diensten die uit de rooster-link verdwenen zijn (wachten op jouw keuze)
     function verwerkRooster(rows) {
       const vandaag = todayISO();
-      const res = { nieuw: 0, gewijzigd: 0, weg: [] };
+      const res = { nieuw: 0, gewijzigd: 0, weg: [], lijst: [] };
       const gezien = new Set();
+      const tijd = (d, a, b) => `${formatDutchDate(d)} ${a}–${b}`;
       for (const r of rows) {
         const uids = r.icsUid.split('+').filter(Boolean);
         let x = state.shifts.find((y) => y.icsUid && y.icsUid.split('+').some((u) => uids.includes(u)));
@@ -3204,6 +3548,7 @@
           gezien.add(x.id);
           const anders = x.datum !== r.datum || x.startTijd !== r.startTijd || x.eindTijd !== r.eindTijd;
           if (anders && !x.icsHandmatig && (x.gepland || x.datum >= vandaag)) {
+            if (r.datum >= vandaag) res.lijst.push({ soort: 'gewijzigd', datum: r.datum, tekst: `${tijd(r.datum, r.startTijd, r.eindTijd)} (was ${x.datum !== r.datum ? `${formatDutchDate(x.datum)} ` : ''}${x.startTijd}–${x.eindTijd})` });
             x.datum = r.datum; x.startTijd = r.startTijd; x.eindTijd = r.eindTijd;
             if (shiftEndDate(x).getTime() > Date.now()) x.gepland = true;
             res.gewijzigd += 1;
@@ -3219,6 +3564,7 @@
           state.shifts.push(n);
           gezien.add(n.id);
           res.nieuw += 1;
+          if (r.datum >= vandaag) res.lijst.push({ soort: 'nieuw', datum: r.datum, tekst: `${tijd(r.datum, r.startTijd, r.eindTijd)}${r.locatie ? ` · ${r.locatie}` : ''}` });
         }
       }
       if (rows.length) {
@@ -3272,6 +3618,46 @@
       });
     }
 
+    // Wijzigingen in het gekoppelde rooster: bewaren tot je ze gezien hebt, en zo nodig een melding
+    function bewaarRoosterWijzigingen(res) {
+      const weg = res.weg.map((id) => state.shifts.find((x) => x.id === id)).filter(Boolean)
+        .map((x) => ({ soort: 'weg', datum: x.datum, tekst: `${formatDutchDate(x.datum)} ${x.startTijd}–${x.eindTijd}` }));
+      const nieuw = [...res.lijst, ...weg].map((w) => ({ ...w, op: Date.now() }));
+      if (!nieuw.length) return;
+      const bestaand = (state.settings.roosterWijzigingen || []).filter((w) => !nieuw.some((n) => n.tekst === w.tekst));
+      state.settings.roosterWijzigingen = [...nieuw, ...bestaand].sort((a, b) => a.datum.localeCompare(b.datum)).slice(0, 20);
+      saveState();
+      meldRoosterWijziging(nieuw);
+    }
+    function roosterWijzigingTekst(lijst) {
+      const n = (soort) => lijst.filter((w) => w.soort === soort).length;
+      return [n('nieuw') ? `${n('nieuw')} nieuw` : '', n('gewijzigd') ? `${n('gewijzigd')} gewijzigd` : '', n('weg') ? `${n('weg')} vervallen` : ''].filter(Boolean).join(', ');
+    }
+    function meldRoosterWijziging(lijst) {
+      if (!state.settings.herinnering.rooster || NATIVE) return;      // Android: melding komt van de app zelf
+      try {
+        if (!('Notification' in window) || Notification.permission !== 'granted' || document.visibilityState === 'visible') return;
+        const body = lijst.slice(0, 4).map((w) => `${w.soort === 'nieuw' ? 'Nieuw' : w.soort === 'weg' ? 'Vervallen' : 'Gewijzigd'}: ${w.tekst}`).join('\n');
+        navigator.serviceWorker.ready.then((reg) => reg.showNotification(`Rooster gewijzigd: ${roosterWijzigingTekst(lijst)}`, { body, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', tag: 'rooster' })).catch(() => {});
+      } catch (e) { /* geen meldingen mogelijk */ }
+    }
+    function renderRoosterWijzigingBanner() {
+      const lijst = state.settings.roosterWijzigingen || [];
+      if (!lijst.length) return '';
+      const label = { nieuw: ['Nieuw', 'text-emerald-300'], gewijzigd: ['Gewijzigd', 'text-amber-300'], weg: ['Vervallen', 'text-rose-300'] };
+      return `
+        <section id="rooster-wijziging-banner" class="rounded-3xl bg-sky-950/50 border border-sky-500/40 p-4 space-y-2.5">
+          <div class="flex items-center gap-2">
+            <span class="w-8 h-8 shrink-0 rounded-xl bg-sky-400/20 text-sky-300 flex items-center justify-center">${icoon('bel', 'w-4 h-4')}</span>
+            <p class="text-sm font-bold text-white">Je rooster is gewijzigd</p>
+          </div>
+          <ul class="space-y-1">
+            ${lijst.slice(0, 8).map((w) => `<li class="text-xs text-slate-200"><span class="font-semibold ${label[w.soort] ? label[w.soort][1] : 'text-sky-300'}">${label[w.soort] ? label[w.soort][0] : 'Gewijzigd'}:</span> ${escapeHtml(w.tekst)}</li>`).join('')}
+          </ul>
+          <button type="button" id="rooster-wijziging-ok" class="w-full py-2 rounded-2xl bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/40 text-sky-100 text-xs font-semibold touch-manipulation">Gezien</button>
+        </section>`;
+    }
+
     let roosterBezig = false;
     async function syncRoosterLink(stil = false) {
       const url = state.settings.roosterLink;
@@ -3280,7 +3666,10 @@
       try {
         const tekst = await haalRoosterOp(url);
         if (!/BEGIN:VCALENDAR/.test(tekst)) throw new Error('Deze link geeft geen agenda (.ics) terug');
+        const eerder = state.settings.roosterSyncAt > 0;   // eerste keer koppelen is geen 'wijziging'
         const res = verwerkRooster(icsNaarRijen(parseIcs(tekst)));
+        if (eerder) bewaarRoosterWijzigingen(res);
+        if (NATIVE && typeof window.AndroidBridge.setRoosterBasis === 'function') { try { window.AndroidBridge.setRoosterBasis(tekst); } catch (e) { /* oude app */ } }
         state.settings.roosterSyncAt = Date.now();
         state.settings.roosterFout = '';
         saveState();
@@ -3490,6 +3879,13 @@
       res.reiskosten = reis.length ? reis.reduce((t, r) => t + r.waarde, 0) : null;
       const netto = eerste(/^netto$/);
       res.netto = netto ? netto.waarde : null;
+      // Inhoudingen behalve loonheffing (pensioen e.d.) als % van het loon zonder bonus en reiskosten
+      const inh = eerste(/^inhoudingen$/), lh = eerste(/^loonhef/);
+      if (inh && lh && inh.waarde && res.betalingen) {
+        const basis = res.betalingen - (res.bonus || 0) - (res.reiskosten || 0);
+        const pct = basis > 0 ? ((inh.waarde - lh.waarde) / basis) * 100 : null;
+        if (pct !== null && pct >= 0 && pct < 20) res.inhoudingenPct = Math.round(pct * 100) / 100;
+      }
       // Controle uurloon: bedrag / uren zonder toeslag
       const uz = rijen.filter((r) => /^uren zonder toeslag/.test(r.label));
       if (!res.uurloon && uz.length >= 2 && uz[1].waarde) res.uurloon = Math.round((uz[0].waarde / uz[1].waarde) * 100) / 100;
@@ -3543,6 +3939,7 @@
       if (g.ziektePct != null) lijst.push(['ziekte', 'Loon bij ziekte', `${nr(g.ziektePct)}%`, `${nr(r.ziektePct)}%`, g.ziektePct !== r.ziektePct]);
       if (g.vakantiegeldPct != null) lijst.push(['vakantiegeld', 'Vakantiegeld', `${nr(g.vakantiegeldPct)}%`, `${nr(r.vakantiegeldPct)}%`, Math.abs(g.vakantiegeldPct - r.vakantiegeldPct) > 0.004]);
       if (g.reiskosten == null && r.retourKm > 0 && ingesteld) lijst.push(['geenreis', 'Reiskosten', 'staan niet op je loonstrook → retourafstand 0', `${nr(r.retourKm)} km`, false]);
+      if (g.inhoudingenPct != null) lijst.push(['inhoudingen', 'Inhoudingen (pensioen e.d.)', `${nr(g.inhoudingenPct)}% van je bruto loon`, `${nr(state.settings.inhoudingenPct)}%`, Math.abs(g.inhoudingenPct - state.settings.inhoudingenPct) > 0.004]);
       if (g.wachtdag && !state.settings.wachtdag) lijst.push(['wachtdag', 'Wachtdag bij ziekte', 'aan (staat op je loonstrook)', 'uit', true]);
       if (g.saldoVak != null && idx !== null) lijst.push(['vakantie', 'Saldo vakantie-uren', `${nr(g.saldoVak)} u na ${periodName(idx)}`, (() => { const v = vakantieOverzicht(Number(g.periodeStart.slice(0, 4))); return `${nr(v.saldo)} u nu in de app`; })(), true]);
       if (g.saldoMin != null && idx !== null) lijst.push(['minuren', 'Saldo minuren', `${nr(g.saldoMin)} u tekort na ${periodName(idx)}`, (() => { const v = lopendSaldo(idx); return v === null ? 'niet bijgehouden' : `${formatSigned(v)} in de app`; })(), true]);
@@ -3631,6 +4028,7 @@
         editingTariefIdx = st.tarieven.findIndex((t) => t.vanaf === vanaf);
       }
       if (k.wachtdag) { st.wachtdag = true; gedaan.push('wachtdag'); }
+      if (k.inhoudingen && g.inhoudingenPct != null) { st.inhoudingenPct = g.inhoudingenPct; gedaan.push('inhoudingen'); }
       if (k.vakantie && g.saldoVak != null && idx !== null) {
         // Startsaldo zo kiezen dat het saldo na deze periode gelijk is aan de loonstrook
         const jaar = Number(g.periodeStart.slice(0, 4));
@@ -4058,11 +4456,13 @@
                 ${shift.startTijd} – ${shift.eindTijd}${shift.pauzeMinuten ? ` · pauze ${shift.pauzeMinuten} min` : ''} ·
                 ${shift.soort === 'nietingezet' ? `<strong class="text-slate-200">${tariefVoor(shift.datum).minimumUren} u vergoed</strong>` : `<strong class="text-slate-200">${formatHours(b.nettoUren)}</strong> ${verlof ? SOORTEN[shift.soort].toLowerCase() : 'netto'}`}
               </p>
+              ${waarschuwingHtml(shift)}
             </div>
-            <div class="text-right shrink-0">
+            <button type="button" data-uitleg="${escapeHtml(shift.id)}" class="uitleg-btn text-right shrink-0 touch-manipulation" aria-label="Uitleg van het bedrag">
               <p class="text-sm font-bold ${shift.gepland ? 'text-slate-400' : 'text-white'}">${formatEuro(b.brutoDienstBedrag)}</p>
               <p class="text-[11px] text-emerald-400">+${formatEuro(b.totaalToeslagBedrag)} toeslag</p>
-            </div>
+              <p class="text-[10px] text-sky-300/80 underline decoration-dotted">Uitleg</p>
+            </button>
           </div>
           <div class="flex items-end justify-between gap-2">
           <div class="flex flex-wrap gap-1 text-[11px] min-w-0">
@@ -4120,6 +4520,7 @@
             <div class="text-center"><p class="text-xs font-medium uppercase tracking-wider text-sky-400">Jaaroverzicht</p><p class="text-lg font-bold text-white">${year}</p></div>
             <button type="button" class="year-next-btn ${NAV_BTN}" aria-label="Volgend jaar">${ICON_NEXT}</button>
           </div>
+          <button type="button" id="jaar-pdf-btn" class="mt-3 w-full py-2.5 px-3 rounded-2xl bg-sky-400/15 hover:bg-sky-400/25 border border-sky-400/40 text-sky-200 text-xs font-semibold transition touch-manipulation inline-flex items-center justify-center gap-2">${icoon('boek', 'w-4 h-4')}Jaaroverzicht ${year} als PDF</button>
         </section>
 
         <section class="grid grid-cols-2 gap-3">
@@ -4287,16 +4688,27 @@
             `${b('Aan/uit:')} Instellingen → Algemeen → Pilotrooster-regels (nu ${state.settings.pilotRegels ? 'aan' : 'uit'}).`,
             `${b('Periodes:')} ${state.settings.periodeModus === 'eigen' ? 'elke 28 dagen vanaf je eigen startdatum.' : 'standaard Beveiligingsbranche: periode 1 t/m 13 = week 1–4, 5–8, … 49–52. In een jaar met 53 weken is week 53 periode 14 (één week; contracturen en overwerkgrens tellen dan voor een kwart).'}`
           ])}
+          ${art('text-sky-300', 'Rooster koppelen', '', [
+            `${b('Rooster-link:')} koppel de agendalink van je rooster (ORTEC/ESS) bij Instellingen → Rooster. De app werkt je rooster elk kwartier bij (:00, :15, :30, :45)${NATIVE ? ', ook als de app dicht is' : ' zolang de app open is, en direct als je hem opent'}.`,
+            `${b('Wijzigingen:')} komt er een dienst bij, verandert er een tijd of vervalt er een dienst, dan zie je dat bovenaan het Overzicht${NATIVE ? ' en krijg je een melding' : ''}. Meldingen zet je aan of uit bij Instellingen → Meldingen.`,
+            `${b('Zelf aangepast:')} heb je een dienst uit je rooster zelf bewerkt, dan overschrijft het rooster die niet meer.`
+          ])}
+          ${art('text-sky-300', 'Netto-schatting', '', [
+            `Naast het bruto bedrag toont de app ongeveer wat er ${b('netto')} overblijft. Daarvoor rekent hij met de loonheffing van dat jaar (witte tabel, met algemene heffingskorting en arbeidskorting) en je inhoudingen voor pensioen e.d. (nu ${formatNum(state.settings.inhoudingenPct)}%, bij Instellingen → Algemeen).`,
+            `Heb je een loonstrook ingevuld of geïmporteerd, dan zie je voor die periode het ${b('echte netto')} bedrag. Vakantiegeld en een eventuele 13e maand worden apart uitbetaald en zitten niet in de schatting per periode.`,
+            `${b('Verwachting:')} heb je nog geplande diensten in de huidige periode, dan zie je op het Overzicht wat je uren, bruto en netto worden als je ze allemaal werkt.`
+          ])}
+          ${art('text-amber-300', 'Arbeidstijden (cao art. 26–28)', '', [
+            `De app waarschuwt (oranje) als een dienst of je rooster buiten deze grenzen valt: ${b('max. 10 uur per dienst')} (12 uur bij bijzondere omstandigheden), ${b('max. 9 uur per nachtdienst')} (meer dan 1 uur tussen 00:00 en 06:00) en ${b('max. 60 uur per week')}.`,
+            `${b('Rust tussen diensten:')} minimaal 11 uur; 14 uur na een nachtdienst die na 02:00 eindigt; 48 uur na 3 of meer nachtdiensten op rij. Maximaal 7 nachtdiensten achter elkaar.`,
+            'In de pilot kunnen afspraken met je werkgever afwijken. Twijfel je, vraag het na bij je planning of vakbond.'
+          ])}
+          ${art('text-white', 'Uitleg per dienst', '', [
+            `Tik bij een dienst op het ${b('bedrag')} (of in je rooster op de dienst) om te zien hoe het is berekend: basisloon, elke toeslag met uren en percentage, reiskosten en ongeveer het netto bedrag.`
+          ])}
           ${art('text-white', 'Belangrijk', '', [
             `Deze app geeft een ${b('indicatie')} op basis van de percentages en bedragen die je zelf instelt. Het is geen officiële loonberekening en geen product van je werkgever, vakbond of cao-partijen. Je loonstrook en de geldende cao zijn altijd leidend.`,
             'Verandert de cao of je loon? Maak bij Instellingen → Loon &amp; Toeslagen nieuwe tarieven met een ingangsdatum.'
-          ])}
-          ${art('text-white', 'Privacy', '', [
-            'Alles wat je invoert blijft op dit apparaat. Geen account, geen advertenties, geen tracking. Alleen als jij een export, back-up of agendabestand maakt, wordt er een bestand op je telefoon gezet.',
-            'Gebruik je de app op meer apparaten (bijv. Android én iPhone), dan heeft elk apparaat zijn eigen gegevens. Overzetten doe je bij Instellingen → Agenda &amp; Gegevens met Back-up maken en Back-up terugzetten.',
-            'Een rooster-PDF wordt alleen op je telefoon gelezen. De app neemt daaruit alleen datums, tijden en werkplek over; je naam, adres en personeelsnummer worden niet opgeslagen.',
-            '<strong class="text-white">© 2026 A. Boulbarsse.</strong> Deze app is eigendom van A. Boulbarsse en mag niet zonder toestemming van deze ontwikkelaar worden gebruikt, gekopieerd, verspreid of aangepast.',
-            'Gebruikt <span class="text-slate-400">pdf.js</span> (Mozilla, Apache-licentie 2.0) om PDF-bestanden te lezen.'
           ])}
         </section>`;
     }
@@ -4417,10 +4829,11 @@
     }
 
     function attachOverzichtEvents() {
-      on('.rooster-rij', 'click', (e) => { const id = e.currentTarget.dataset.roosterDienst; gotoTab('uren'); bewerkDienst(id); });
+      on('.rooster-rij', 'click', (e) => openUitleg(e.currentTarget.dataset.roosterDienst));
       on('#rooster-alles-btn', 'click', () => openRoosterPagina());
       on('.ls-lijst-rij', 'click', (e) => { const i = Number(e.currentTarget.dataset.lsPeriode); gotoTab('overzicht'); gotoPeriod(i); });
       on('#rooster-terug-btn', 'click', () => sluitRoosterPagina());
+      on('#rooster-wijziging-ok', 'click', () => { state.settings.roosterWijzigingen = []; saveState(); render(); });
       on('.rooster-weergave-btn', 'click', (e) => { state.settings.roosterWeergave = e.currentTarget.dataset.rweergave; saveState(); render(); });
       on('.rk-dag', 'click', (e) => { roosterPagina.dag = e.currentTarget.dataset.rkdag; trilling('licht'); render(); });
       const maandStap = (n) => { const [j, m] = roosterPagina.maand.split('-').map(Number); const d = new Date(j, m - 1 + n, 1); roosterPagina.maand = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; render(); };
@@ -4530,6 +4943,7 @@
           s.vakantieUrenPerJaar = Math.max(0, Number(fd.get('vakantieUrenPerJaar')) || 0);
           s.vakantieExtraUren = Math.max(0, Number(fd.get('vakantieExtraUren')) || 0);
           s.standaardPauze = Math.max(0, Number(fd.get('standaardPauze')) || 0);
+          s.inhoudingenPct = Math.min(30, Math.max(0, Number(fd.get('inhoudingenPct')) || 0));
           s.verlofMetToeslagen = fd.get('verlofMetToeslagen') === 'on';
           s.minurenDoorbetalen = fd.get('minurenDoorbetalen') === 'on';
           s.pilotRegels = fd.get('pilotRegels') === 'on';
@@ -4547,13 +4961,18 @@
           e.preventDefault();
           const fd = new FormData(hf);
           const tijd = String(fd.get('tijd') || '21:00');
-          state.settings.herinnering = { dagelijks: fd.get('dagelijks') === 'on', tijd: isValidTime(tijd) ? tijd : '21:00', naDienst: fd.get('naDienst') === 'on' };
-          if ((state.settings.herinnering.dagelijks || state.settings.herinnering.naDienst) && NATIVE && typeof window.AndroidBridge.requestNotificationPermission === 'function') {
+          state.settings.herinnering = { dagelijks: fd.get('dagelijks') === 'on', tijd: isValidTime(tijd) ? tijd : '21:00', naDienst: fd.get('naDienst') === 'on', rooster: fd.get('rooster') === 'on' };
+          if ((state.settings.herinnering.dagelijks || state.settings.herinnering.naDienst || state.settings.herinnering.rooster) && NATIVE && typeof window.AndroidBridge.requestNotificationPermission === 'function') {
             window.AndroidBridge.requestNotificationPermission();
           }
           saveState(); render(); showToast('Meldingen opgeslagen.', 'success');
         });
       }
+      on('#web-melding-btn', 'click', () => {
+        try {
+          Notification.requestPermission().then((p) => { render(); showToast(p === 'granted' ? 'Meldingen staan aan.' : 'Meldingen zijn niet toegestaan.', p === 'granted' ? 'success' : 'info'); });
+        } catch (e) { showToast('Meldingen zijn hier niet mogelijk.', 'error'); }
+      });
       on('#lock-toggle-btn', 'click', () => {
         if (!NATIVE || typeof window.AndroidBridge.setLockEnabled !== 'function') return;
         window.AndroidBridge.setLockEnabled(!nativeLockEnabled());
@@ -4624,6 +5043,7 @@
     }
 
     function attachUrenEvents() {
+      on('.uitleg-btn', 'click', (e) => { e.stopPropagation(); openUitleg(e.currentTarget.dataset.uitleg); });
       if (importState) { attachImportEvents(); return; }
       const form = document.getElementById('shift-form');
       if (form) {
@@ -4832,6 +5252,7 @@
 
     function attachJaarEvents() {
       on('.year-prev-btn', 'click', () => { viewYear -= 1; render(); });
+      on('#jaar-pdf-btn', 'click', exportJaarPdf);
       on('.year-next-btn', 'click', () => { viewYear += 1; render(); });
       on('.goto-period-btn', 'click', (e) => { viewPeriod = Number(e.currentTarget.dataset.gotoPeriod); gotoTab('overzicht'); });
       const vf = document.getElementById('vakantie-meegenomen-form');
