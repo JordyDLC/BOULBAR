@@ -182,6 +182,11 @@
     html.licht .dd-avond { color: #9a3412; background: rgba(251,146,60,.2); }
     html.licht .dd-nacht { color: #3730a3; background: rgba(129,140,248,.2); }
 
+    /* ===== Zwart-wit kleurbolletje ===== */
+    .zw-bol { background: linear-gradient(90deg, #000 50%, #fff 50%); box-shadow: inset 0 0 0 1.5px #fff; }
+    html.licht .zw-bol { box-shadow: inset 0 0 0 1.5px #000; }
+    .zw-vink { display: inline-flex; color: #fff; mix-blend-mode: difference; }
+
     /* ===== Kleurlabels per locatie ===== */
     .lok-label { color: var(--lk-d); background: var(--lk-bg); border: 1px solid var(--lk-bd); }
     html.licht .lok-label { color: var(--lk-l); }
@@ -424,12 +429,16 @@
     // ----- Accentkleuren (de CSS per kleur wordt bij het bouwen gemaakt, zie accent.py) -----
     const ACCENTEN = {
       blauw: { naam: 'Blauw', kleur: '#38bdf8', donker: '#0284c7' },
-      groen: { naam: 'Groen', kleur: '#34d399', donker: '#059669' },
       paars: { naam: 'Paars', kleur: '#a78bfa', donker: '#7c3aed' },
-      oranje: { naam: 'Oranje', kleur: '#fb923c', donker: '#ea580c' },
+      groen: { naam: 'Groen', kleur: '#34d399', donker: '#059669' },
+      geel: { naam: 'Geel', kleur: '#fbbf24', donker: '#d97706' },
       roze: { naam: 'Roze', kleur: '#f472b6', donker: '#db2777' },
+      indigo: { naam: 'Indigo', kleur: '#818cf8', donker: '#4f46e5' },
+      turquoise: { naam: 'Turquoise', kleur: '#2dd4bf', donker: '#0d9488' },
+      oranje: { naam: 'Oranje', kleur: '#fb923c', donker: '#ea580c' },
       rood: { naam: 'Rood', kleur: '#f87171', donker: '#dc2626' },
-      zwart: { naam: 'Zwart-wit', kleur: '#e5e5e5', donker: '#171717', pdf: '#171717', staal: 'linear-gradient(135deg, #0a0a0a 50%, #fafafa 50%)' }
+      lime: { naam: 'Lime', kleur: '#a3e635', donker: '#65a30d' },
+      zwart: { naam: 'Zwart-wit', kleur: '#e5e5e5', donker: '#171717', pdf: '#171717', zw: true }
     };
 
     // ----- Trillen / tik-feedback -----
@@ -488,8 +497,10 @@
       { naam: 'Turquoise', d: '#2dd4bf', l: '#0f766e' },
       { naam: 'Oranje', d: '#fb923c', l: '#c2410c' },
       { naam: 'Rood', d: '#f87171', l: '#b91c1c' },
-      { naam: 'Lime', d: '#a3e635', l: '#4d7c0f' }
+      { naam: 'Lime', d: '#a3e635', l: '#4d7c0f' },
+      { naam: 'Zwart-wit', d: '#e5e5e5', l: '#404040', zw: true }
     ];
+    const AUTO_KLEUREN = 10;           // automatische kleur per locatie: niet zwart-wit, en bestaande kleuren blijven gelijk
     function hexA(hex, a) {
       const n = parseInt(hex.slice(1), 16);
       return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
@@ -499,7 +510,7 @@
       if (Number.isInteger(vast) && vast >= 0 && vast < LOCATIE_KLEUREN.length) return vast;
       let h = 0;
       for (const ch of String(naam).toLowerCase()) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-      return h % LOCATIE_KLEUREN.length;
+      return h % AUTO_KLEUREN;
     }
     function lokStijl(naam) {
       const k = LOCATIE_KLEUREN[locatieKleurIdx(naam)];
@@ -3478,11 +3489,9 @@
         </div>
         <div class="space-y-2">
           <p class="text-xs font-semibold text-slate-300">Accentkleur</p>
-          <div class="flex flex-wrap gap-2">
-            ${Object.entries(ACCENTEN).map(([k, a]) => `
-            <button type="button" data-accent="${k}" class="accent-btn flex items-center gap-2 pl-1.5 pr-3 py-1.5 rounded-full border text-xs font-semibold touch-manipulation ${
-              state.settings.accent === k ? 'bg-slate-800 border-slate-500 text-white' : 'bg-slate950/60 border-slate-800 text-slate-300'
-            }"><span class="w-6 h-6 rounded-full flex items-center justify-center ${a.staal ? 'text-white ring-1 ring-slate-500 [&>svg]:drop-shadow-[0_0_1.5px_#000]' : 'text-slate-950'}" style="background:${a.staal || a.kleur}">${state.settings.accent === k ? icoon('vink', 'w-3.5 h-3.5', 3) : ''}</span>${a.naam}</button>`).join('')}
+          <div class="flex flex-nowrap justify-between gap-1">
+            ${Object.entries(ACCENTEN).map(([k, a]) => `<button type="button" data-accent="${k}" aria-label="${a.naam}" title="${a.naam}" class="accent-btn w-[25px] h-[25px] rounded-full border-2 flex items-center justify-center transition touch-manipulation ${a.zw ? 'zw-bol' : 'text-slate-950'} ${
+              state.settings.accent === k ? 'border-white scale-110' : 'border-transparent'}" ${a.zw ? '' : `style="background:${a.kleur}"`}>${state.settings.accent === k ? `<span class="${a.zw ? 'zw-vink' : ''}">${icoon('vink', 'w-3.5 h-3.5', 3)}</span>` : ''}</button>`).join('')}
           </div>
         </div>
         <div class="space-y-2">
@@ -3518,8 +3527,8 @@
               return `
               <div class="rounded-2xl bg-slate950/60 border border-slate-800 px-3 py-2.5 space-y-2">
                 ${lokLabel(naam, 'text-xs')}
-                <div class="flex flex-wrap gap-[5px]">
-                  ${LOCATIE_KLEUREN.map((k, i) => `<button type="button" data-lok="${escapeHtml(naam)}" data-kleur="${i}" aria-label="${k.naam}" class="lok-kleur-btn w-6 h-6 rounded-full border-2 transition touch-manipulation ${i === gekozen ? 'border-white scale-110' : 'border-transparent'}" style="background:${k.d}"></button>`).join('')}
+                <div class="flex flex-nowrap justify-between gap-[3px]">
+                  ${LOCATIE_KLEUREN.map((k, i) => `<button type="button" data-lok="${escapeHtml(naam)}" data-kleur="${i}" aria-label="${k.naam}" class="lok-kleur-btn w-[22px] h-[22px] shrink-0 rounded-full border-2 transition touch-manipulation ${k.zw ? 'zw-bol' : ''} ${i === gekozen ? 'border-white scale-110' : 'border-transparent'}" ${k.zw ? '' : `style="background:${k.d}"`}></button>`).join('')}
                 </div>
               </div>`;
             }).join('')}
