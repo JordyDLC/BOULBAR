@@ -2264,7 +2264,7 @@
         </section>`;
     }
     // ----- Mijn rooster: de komende diensten op het Overzicht -----
-    function komendeDiensten(max = 7, dagen = 14) {
+    function komendeDiensten(max = 5, dagen = 14) {
       const nu = Date.now(), grens = nu + dagen * 86400000;
       const vandaag = volgendeDienst();
       return state.shifts
@@ -2282,7 +2282,7 @@
         <section id="rooster-kaart" class="${CARD} space-y-2.5">
           <div class="flex items-center justify-between gap-2">
             <h2 class="text-sm font-bold text-white flex items-center gap-2">${icoon('kalender', 'w-4 h-4 text-sky-300')}Mijn rooster</h2>
-            <span class="text-[11px] text-slate-500">${sync || 'komende 2 weken'}</span>
+            <span class="text-[11px] text-slate-500">${sync || 'komende diensten'}</span>
           </div>
           <ul class="divide-y divide-slate-800/80">
             ${lijst.map((x) => {
