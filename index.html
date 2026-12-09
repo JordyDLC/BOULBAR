@@ -2288,12 +2288,10 @@
       render(); window.scrollTo({ top: 0 });
     }
     window.addEventListener('popstate', () => { if (roosterPagina) sluitRoosterPagina(true); });
-    function renderRoosterPagina() {
-      const { vanaf, tot } = roosterPagina;
+    function roosterTijdlijn(vanaf, tot) {
       const nu = Date.now();
       const uitgelicht = volgendeDienst();
       const dagNaam = new Intl.DateTimeFormat('nl-NL', { weekday: 'long', day: 'numeric', month: 'long' });
-      const st = state.settings;
       let html = '';
       for (let iso = vanaf; iso <= tot; iso = addDaysISO(iso, 1)) {
         const isVandaag = iso === todayISO();
@@ -2306,7 +2304,7 @@
           const klaar = shiftEndDate(x).getTime() <= nu;
           const kleur = x.locatie ? LOCATIE_KLEUREN[locatieKleurIdx(x.locatie)].d : '#38bdf8';
           return `
-            <button type="button" data-rooster-dienst="${escapeHtml(x.id)}" class="rooster-rij w-full flex items-stretch gap-3 rounded-2xl border px-3.5 py-3 text-left touch-manipulation ${
+            <button type="button" ${licht ? 'id="vandaag-kaart"' : ''} data-rooster-dienst="${escapeHtml(x.id)}" class="rooster-rij w-full flex items-stretch gap-3 rounded-2xl border px-3.5 py-3 text-left touch-manipulation ${
               licht ? 'bg-gradient-to-br from-sky-400/25 to-sky-950/40 border-sky-400/40 shadow-[0_0_24px_-6px_rgba(56,189,248,0.55)]' : 'bg-slate950/60 border-slate-800'} ${klaar ? 'opacity-70' : ''}">
               <span class="w-12 shrink-0 flex flex-col justify-center text-sm font-bold text-white leading-tight tabular-nums">
                 ${isDienst ? `<span>${x.startTijd}</span><span>${x.eindTijd}</span>` : '<span class="text-xs text-slate-300">hele dag</span>'}
@@ -2314,8 +2312,9 @@
               <span class="w-1 shrink-0 rounded-full" style="background:${kleur}"></span>
               <span class="min-w-0 flex-1">
                 <span class="block text-sm font-bold text-white truncate">${escapeHtml(isDienst ? (x.locatie || 'Dienst') : SOORTEN[x.soort])}</span>
-                <span class="block text-[11px] text-slate-400">${formatHours(b.nettoUren)} netto${b.nachtUren ? ' · nacht' : ''}${x.gepland ? ' · gepland' : klaar ? ' · bevestigd' : ''}</span>
-                ${licht ? `<span class="block mt-0.5 text-[11px] font-semibold text-sky-200" data-aftel="${escapeHtml(x.id)}">${aftelTekst(x).tekst}</span>` : ''}
+                <span class="block text-[11px] text-slate-400">${formatHours(b.nettoUren)}${b.nachtUren ? ' · nacht' : ''}${x.gepland ? ' · gepland' : klaar ? ' · bevestigd' : ''}</span>
+                ${licht ? `<span class="block mt-0.5 text-[11px] font-semibold text-sky-200 whitespace-nowrap">${aftelTekst(x).bezig ? 'Nu bezig · ' : ''}<span data-aftel="${escapeHtml(x.id)}">${aftelTekst(x).tekst}</span></span>` : ''}
+                ${licht && aftelTekst(x).bezig ? `<span class="block h-1.5 mt-1.5 rounded-full bg-slate-800 overflow-hidden"><span class="block h-full bg-sky-400 rounded-full" data-aftel-balk="${escapeHtml(x.id)}" style="width:${aftelTekst(x).pct.toFixed(1)}%"></span></span>` : ''}
               </span>
               <span class="shrink-0 self-center text-right">
                 <span class="block text-sm font-bold text-white">${formatEuro(b.brutoDienstBedrag)}</span>
@@ -2328,10 +2327,18 @@
             <span class="absolute left-[3px] top-1 w-3.5 h-3.5 rounded-full border-2 ${isVandaag ? 'bg-sky-400 border-sky-300 shadow-[0_0_10px_rgba(56,189,248,0.8)]' : 'bg-slate-900 border-slate-600'}"></span>
             <p class="text-sm font-bold ${isVandaag ? 'text-sky-300' : voorbij ? 'text-slate-400' : 'text-white'} first-letter:uppercase mb-2">${isVandaag ? 'Vandaag · ' : ''}${dagNaam.format(parseDateLocal(iso))}</p>
             <div class="space-y-2">
-              ${kaarten || '<p class="rooster-vrij rounded-2xl border border-dashed border-slate-800 px-3.5 py-2.5 text-sm text-slate-500">Vrij</p>'}
+              ${kaarten || `<p data-vrij="${iso}" class="rooster-vrij rounded-2xl border border-dashed border-slate-800 px-3.5 py-2.5 text-sm text-slate-500">Vrij</p>`}
             </div>
           </li>`;
       }
+      return `
+          <ul class="relative before:absolute before:left-[9px] before:top-2 before:bottom-4 before:w-px before:bg-slate-700">
+            ${html}
+          </ul>`;
+    }
+    function renderRoosterPagina() {
+      const { vanaf, tot } = roosterPagina;
+      const st = state.settings;
       return `
         <section class="space-y-3">
           <div class="flex items-center gap-3">
@@ -2342,9 +2349,7 @@
             </div>
           </div>
           <button type="button" id="rooster-vorige-btn" class="w-full py-2.5 rounded-2xl bg-slate950/60 border border-slate-800 text-xs font-semibold text-slate-200 touch-manipulation">Laad vorige dagen</button>
-          <ul class="relative before:absolute before:left-[9px] before:top-2 before:bottom-4 before:w-px before:bg-slate-700">
-            ${html}
-          </ul>
+          ${roosterTijdlijn(vanaf, tot)}
           <button type="button" id="rooster-meer-btn" class="w-full py-2.5 rounded-2xl bg-slate950/60 border border-slate-800 text-xs font-semibold text-sky-300 touch-manipulation">Meer dagen tonen</button>
         </section>`;
     }
@@ -2370,55 +2375,19 @@
       return roosterDagen().flatMap((d) => d.diensten);
     }
     function renderKomendRooster() {
-      const vandaag = volgendeDienst();
-      const heeftRooster = state.settings.roosterLink || state.shifts.some((x) => shiftEndDate(x).getTime() > Date.now());
-      if (!heeftRooster && !vandaag) return '';
-      const dagen = roosterDagen();
-      const st = state.settings;
-      const dagNaam = (iso) => iso === todayISO() ? 'Vandaag' : iso === addDaysISO(todayISO(), 1) ? 'Morgen' : formatDutchDate(iso).split(' ')[0];
-      const sync = st.roosterLink && st.roosterSyncAt ? `bijgewerkt ${new Intl.DateTimeFormat('nl-NL', { hour: '2-digit', minute: '2-digit' }).format(new Date(st.roosterSyncAt))}` : '';
-      const dagKop = (iso, gedimd, licht) => `
-                <span class="w-[4.6rem] shrink-0">
-                  <span class="block text-xs font-bold ${licht ? 'text-sky-200' : gedimd ? 'text-slate-400' : 'text-white'} capitalize">${escapeHtml(dagNaam(iso))}</span>
-                  <span class="block text-[11px] ${licht ? 'text-sky-300/70' : 'text-slate-500'}">${escapeHtml(formatShortDate(iso))}</span>
-                </span>`;
       const uitgelicht = volgendeDienst();
-      const dienstRij = (x, metDag) => {
-        const b = calculateShiftBreakdown(x);
-        const isDienst = x.soort === 'dienst';
-        const licht = uitgelicht && x.id === uitgelicht.id;
-        const a = licht ? aftelTekst(x) : null;
-        return `
-            <li class="${licht ? 'rooster-uitgelicht' : ''}">
-              <button type="button" ${licht ? 'id="vandaag-kaart" style="margin:4px -12px;padding-left:11px;padding-right:11px;width:calc(100% + 24px);max-width:none"' : ''} data-rooster-dienst="${escapeHtml(x.id)}" class="rooster-rij flex items-center gap-3 py-2.5 text-left touch-manipulation ${licht ? 'rounded-2xl bg-gradient-to-br from-sky-400/25 to-sky-950/40 border border-sky-400/40 shadow-[0_0_24px_-6px_rgba(56,189,248,0.55)]' : 'w-full'}">
-                ${licht && a.bezig ? `<span class="w-[4.6rem] shrink-0"><span class="block text-xs font-bold text-sky-200">Nu bezig</span><span class="block text-[11px] text-sky-300/70">${escapeHtml(formatShortDate(x.datum))}</span></span>` : metDag || licht ? dagKop(x.datum, false, licht) : '<span class="w-[4.6rem] shrink-0"></span>'}
-                <span class="min-w-0 flex-1">
-                  <span class="block text-sm font-semibold ${licht ? 'text-white' : 'text-slate-100'}"><span class="whitespace-nowrap">${isDienst ? `${x.startTijd} – ${x.eindTijd}` : escapeHtml(SOORTEN[x.soort])}<span class="ml-1.5 text-[11px] font-medium text-slate-400">${formatHours(b.nettoUren)}</span></span></span>
-                  ${x.locatie ? `<span class="block mt-0.5 truncate">${lokLabel(x.locatie)}</span>` : ''}
-                  ${licht ? `<span class="block mt-1 text-[11px] font-semibold text-sky-200" data-aftel="${escapeHtml(x.id)}">${a.tekst}</span>` : ''}
-                  ${licht && a.bezig ? `<span class="block h-1.5 mt-1.5 rounded-full bg-slate-800 overflow-hidden"><span class="block h-full bg-sky-400 rounded-full" data-aftel-balk="${escapeHtml(x.id)}" style="width:${a.pct.toFixed(1)}%"></span></span>` : ''}
-                </span>
-                <span class="shrink-0 text-right">
-                  <span class="block text-sm font-bold text-white">${formatEuro(b.brutoDienstBedrag)}</span>
-                  ${b.totaalToeslagBedrag > 0.004 ? `<span class="block text-[10px] text-emerald-400">+${formatEuro(b.totaalToeslagBedrag)} toeslag</span>` : ''}
-                </span>
-              </button>
-            </li>`;
-      };
-      const vrijRij = (iso) => `
-            <li class="rooster-vrij flex items-center gap-3 py-2" data-vrij="${iso}">
-              ${dagKop(iso, true)}
-              <span class="min-w-0 flex-1 text-sm font-medium text-slate-500">Vrij</span>
-            </li>`;
+      const heeftRooster = state.settings.roosterLink || state.shifts.some((x) => shiftEndDate(x).getTime() > Date.now());
+      if (!heeftRooster && !uitgelicht) return '';
+      const st = state.settings;
+      const vanaf = uitgelicht && uitgelicht.datum < todayISO() ? uitgelicht.datum : todayISO();
+      const sync = st.roosterLink && st.roosterSyncAt ? `bijgewerkt ${new Intl.DateTimeFormat('nl-NL', { hour: '2-digit', minute: '2-digit' }).format(new Date(st.roosterSyncAt))}` : '';
       return `
-        <section id="rooster-kaart" class="${CARD} space-y-2.5">
+        <section id="rooster-kaart" class="${CARD} space-y-3">
           <div class="flex items-center justify-between gap-2">
             <h2 class="text-sm font-bold text-white flex items-center gap-2">${icoon('kalender', 'w-4 h-4 text-sky-300')}Mijn rooster</h2>
             <span class="text-[11px] text-slate-500">${sync || 'komende dagen'}</span>
           </div>
-          <ul class="divide-y divide-slate-800/80 [&>li.rooster-uitgelicht]:border-transparent [&>li.rooster-uitgelicht+li]:border-transparent">
-            ${dagen.map((d) => d.diensten.length ? d.diensten.map((x, k) => dienstRij(x, k === 0)).join('') : vrijRij(d.iso)).join('')}
-          </ul>
+          ${roosterTijdlijn(vanaf, addDaysISO(todayISO(), 4))}
           <button type="button" id="rooster-alles-btn" class="w-full py-2 rounded-2xl bg-slate950/60 border border-slate-800 text-xs font-semibold text-sky-300 touch-manipulation">Hele rooster bekijken</button>
         </section>`;
     }
@@ -3230,6 +3199,7 @@
         state.settings.roosterFout = '';
         saveState();
         const iets = res.nieuw || res.gewijzigd || res.weg.length;
+        if (stil && !iets && !editingShiftId && !importState && (activeTab === 'overzicht' || (activeTab === 'instellingen' && settingsSection === 'rooster'))) render();
         if (!stil || iets) {
           if (!(activeTab === 'uren' && editingShiftId)) render();
           const delen = [res.nieuw ? `${res.nieuw} nieuw` : '', res.gewijzigd ? `${res.gewijzigd} gewijzigd` : ''].filter(Boolean);
@@ -3262,8 +3232,21 @@
       return true;
     }
 
+    // Gekoppeld rooster elk kwartier bijwerken: om :00, :15, :30 en :45 (zolang de app open is),
+    // en bij openen als het laatste kwartiermoment gemist is.
+    const KWARTIER = 15 * 60000;
+    function laatsteKwartier(t = Date.now()) {
+      const d = new Date(t); d.setSeconds(0, 0); d.setMinutes(d.getMinutes() - (d.getMinutes() % 15));
+      return d.getTime();
+    }
     function roosterAutoSync() {
-      if (state.settings.roosterLink && Date.now() - state.settings.roosterSyncAt > 10 * 60000) syncRoosterLink(true);
+      if (state.settings.roosterLink && state.settings.roosterSyncAt < laatsteKwartier()) syncRoosterLink(true);
+    }
+    let kwartierTimer = null;
+    function planKwartierSync() {
+      clearTimeout(kwartierTimer);
+      const volgende = laatsteKwartier() + KWARTIER;
+      kwartierTimer = setTimeout(() => { roosterAutoSync(); planKwartierSync(); }, Math.max(1000, volgende - Date.now() + 2000));
     }
 
     function renderRoosterLinkKaart() {
@@ -3292,7 +3275,8 @@
           <div class="flex items-center gap-3">
             <span class="w-10 h-10 shrink-0 rounded-2xl ${st.roosterFout ? 'bg-amber-500/20 border-amber-400/40 text-amber-300' : 'bg-emerald-500/15 border-emerald-400/30 text-emerald-300'} border flex items-center justify-center">${icoon(st.roosterFout ? 'let' : 'vink', 'w-5 h-5', 2.2)}</span>
             <span class="min-w-0 flex-1"><span class="block text-sm font-bold text-white">Rooster-link gekoppeld</span>
-              <span class="block text-[11px] text-slate-400 truncate">${escapeHtml(host)} · bijgewerkt ${wanneerTekst}</span></span>
+              <span class="block text-[11px] text-slate-400 truncate">${escapeHtml(host)} · bijgewerkt ${wanneerTekst}</span>
+              <span class="block text-[10px] text-slate-500">Werkt elk kwartier bij (:00, :15, :30, :45) zolang de app open is</span></span>
           </div>
           ${cors ? `
           <div class="rounded-2xl bg-amber-500/10 border border-amber-400/30 px-3 py-2.5 text-[11px] text-amber-100 leading-relaxed space-y-2">
@@ -4782,6 +4766,7 @@
       if (document.visibilityState !== 'visible') return;
       if (state.settings.thema === 'auto') pasThemaToe();
       roosterAutoSync();
+      planKwartierSync();
       const nu = currentPeriodIndex();
       // Alleen opnieuw tekenen als er een nieuwe periode is begonnen, zodat half ingevulde formulieren blijven staan
       if (nu !== lastSeenPeriod) {
@@ -4814,6 +4799,7 @@
       initNavigation();
       render();
       setTimeout(roosterAutoSync, 1500);
+      planKwartierSync();
       // Web-app: offline werken en opslag laten bewaren (niet in de Android-app)
       if (!NATIVE && 'serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost') && document.querySelector('link[rel="manifest"]')) {
         const hadVersie = !!navigator.serviceWorker.controller; // eerste bezoek: geen melding
