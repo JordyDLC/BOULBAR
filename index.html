@@ -208,8 +208,6 @@
         var raw = localStorage.getItem('beveiliging_uren_cao_pilot_v1');
         var inst = (raw && JSON.parse(raw).settings) || {};
         if (inst.taal === 'en') taal = 'en';
-        // Eerste keer openen: taal van de telefoon (Nederlands, anders Engels)
-        else if (!raw && !inst.taal && !/^nl\b/i.test(navigator.language || 'nl')) taal = 'en';
       } catch (e) { /* nl */ }
       window.TAAL = taal;
       window.LOC = taal === 'en' ? 'en-GB' : 'nl-NL';
@@ -996,7 +994,7 @@
         thema: ['donker', 'licht', 'auto'].includes(ps.thema) ? ps.thema : 'donker',
         accent: has(ACCENTEN, ps.accent) ? ps.accent : 'blauw',
         tekstGrootte: ['klein', 'normaal', 'groot'].includes(ps.tekstGrootte) ? ps.tekstGrootte : 'normaal',
-        taal: ps.taal === 'en' || ps.taal === 'nl' ? ps.taal : (window.TAAL || 'nl'),
+        taal: ps.taal === 'en' ? 'en' : 'nl',
         trillen: ps.trillen !== false,
         autoBevestigen: ps.autoBevestigen !== false,
         tienProcent: ps.tienProcent === 'contract' ? 'contract' : 'buiten',
